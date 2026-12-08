@@ -1,0 +1,164 @@
+// Tool registry, left rail, tool panel and the live-preview helper used by adjust/effects/AI tools
+(function () {
+  const U = PV.util;
+  const h = PV.h;
+  const T = { registry: {}, order: [] };
+
+  T.register = (tool) => { T.registry[tool.id] = tool; T.order.push(tool.id); };
+  T.current = () => T.registry[PV.state.tool] || null;
+
+  T.select = function (id) {
+    if (id && !PV.state.cur && id !== 'props') { PV.ui.toast(PV.t('open_first')); id = 'props'; }
+    // coming from a full-page panel (e.g. image comparison): leave it and open the tool
+    const fromPanel = !!id && PV.state.mode === 'panel' && PV.app && PV.app.setMode;
+    if (fromPanel) PV.app.setMode('view');
+    const prev = T.current();
+    const isNew = PV.state.tool !== id;
+    // remember how the picture looked when the tool was opened: "Restore" goes back to this
+    const dd = PV.state.cur;
+    if (dd && (isNew || T._baseDoc !== dd || !T._base)) { T._base = dd.history[dd.hi]; T._baseDoc = dd; }
+    if (prev && prev.deactivate) prev.deactivate(isNew);
+    PV.state.tool = id;
+    const cur = T.current();
+    if (cur && cur.activate) cur.activate(isNew);
+    document.getElementById('app').classList.toggle('notool', !id);
+    T.renderRail();
+    T.renderPanel();
+    PV.viewer.canvas.style.cursor = (cur && cur.cursor) || 'grab';
+    PV.viewer.requestRender();
+  };
+
+  T.renderRail = function () {
+    const rail = document.getElementById('rail');
+    rail.innerHTML = '';
+    rail.classList.toggle('labels', !!PV.settings.data.labelsRail);
+    T.order.forEach((id) => {
+      const tool = T.registry[id];
+      rail.appendChild(h('button', {
+        class: 'railbtn' + (PV.state.tool === id ? ' on' : ''), type: 'button', title: PV.t(tool.title),
+        onclick: () => T.select(PV.state.tool === id && PV.state.mode !== 'panel' ? '' : id),
+      }, PV.ui.icon(tool.icon, 24), h('span', { class: 'rlabel' }, PV.t(tool.title))));
+    });
+  };
+
+  T.renderPanel = function () {
+    const panel = document.getElementById('toolpanel');
+    const tool = T.current();
+    // keep the scroll position when the same panel is redrawn (apply / restore / option changes)
+    const prevBody = panel.querySelector('.tpbody');
+    const keep = tool && T._panelTool === tool.id ? { p: panel.scrollTop, b: prevBody ? prevBody.scrollTop : 0 } : null;
+    T._panelTool = tool ? tool.id : null;
+    panel.innerHTML = '';
+    if (!tool) return;
+    const body = h('div', { class: 'tpbody' });
+    panel.appendChild(h('div', { class: 'tphead' }, PV.t(tool.title)));
+    panel.appendChild(body);
+    if (tool.panel) tool.panel(body);
+    if (keep) {
+      panel.scrollTop = keep.p;
+      // the panel got shorter (e.g. after undo): add blank space below so it stays exactly where the user was
+      const need = keep.b - (body.scrollHeight - body.clientHeight);
+      if (need > 0) body.appendChild(h('div', { class: 'tpspacer', style: 'height:' + Math.ceil(need + 8) + 'px;flex:none' }));
+      body.scrollTop = keep.b;
+    }
+  };
+
+
+  // ---------- user-resizable side panels (tool panel + right menu) ----------
+  T.initGrips = function () {
+    const app = document.getElementById('app'); if (!app || app._grips) return; app._grips = true;
+    const mk = (id, varName, key, min, max) => {
+      const panel = document.getElementById(id); if (!panel) return;
+      const set = (w) => { w = Math.max(min, Math.min(max, Math.round(w))); document.documentElement.style.setProperty(varName, w + 'px'); return w; };
+      try { if (PV.settings.data[key]) set(PV.settings.data[key]); } catch (e) { /* default width */ }
+      const grip = h('div', { class: 'panelgrip' }); app.appendChild(grip);
+      let onLeft = false;
+      const place = () => {
+        const st = document.getElementById('stage'); const pr = panel.getBoundingClientRect(); const ar = app.getBoundingClientRect();
+        if (!st || !pr.width) { grip.style.display = 'none'; return; }
+        grip.style.display = '';
+        onLeft = pr.left < st.getBoundingClientRect().left;
+        grip.style.top = (pr.top - ar.top) + 'px'; grip.style.height = pr.height + 'px';
+        grip.style.left = ((onLeft ? pr.right : pr.left) - ar.left - 5) + 'px';
+      };
+      grip.addEventListener('pointerdown', (e) => {
+        place(); e.preventDefault(); grip.setPointerCapture(e.pointerId); grip.classList.add('drag');
+        const x0 = e.clientX, w0 = panel.getBoundingClientRect().width;
+        const move = (ev) => { set(w0 + (onLeft ? ev.clientX - x0 : x0 - ev.clientX)); place(); };
+        const up = () => { grip.classList.remove('drag'); grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up);
+          try { PV.settings.data[key] = Math.round(panel.getBoundingClientRect().width); PV.settings.save(); } catch (er) { /* ignore */ } };
+        grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
+      });
+      grip.addEventListener('dblclick', () => { document.documentElement.style.removeProperty(varName); try { delete PV.settings.data[key]; PV.settings.save(); } catch (e) { /* ignore */ } place(); });
+      new ResizeObserver(place).observe(panel); new ResizeObserver(place).observe(app); new MutationObserver(place).observe(app, { attributes: true, attributeFilter: ['class'] });
+      place();
+    };
+    mk('toolpanel', '--panelw', 'panelW', 240, 460);
+    mk('menu', '--menuw', 'menuW', 200, 460);
+  };
+
+  // Redraw only the panel of the current tool (e.g. after selection changes)
+  T.refreshPanel = () => { if (T.current() && T.current().refresh) T.current().refresh(); };
+
+  // ---------- live preview on a reduced copy of the image ----------
+  T.makePreview = function (doc, maxSide = 1400) {
+    const scale = Math.min(1, maxSide / Math.max(doc.w, doc.h));
+    const small = scale < 1 ? U.resizeCanvas(doc.base, doc.w * scale, doc.h * scale) : U.copyCanvas(doc.base);
+    const sctx = small.getContext('2d');
+    const src = sctx.getImageData(0, 0, small.width, small.height);
+    const out = U.makeCanvas(small.width, small.height);
+    const octx = out.getContext('2d');
+    let smallMask = null;
+    const getMask = () => {
+      if (!doc.mask) return null;
+      const mc = U.makeCanvas(small.width, small.height);
+      mc.getContext('2d').drawImage(doc.mask, 0, 0, small.width, small.height);
+      smallMask = PV.px.maskFromCanvas(mc);
+      return smallMask;
+    };
+    const P = {
+      doc, canvas: out, scale,
+      update(fn) {
+        const img = new ImageData(new Uint8ClampedArray(src.data), src.width, src.height);
+        fn(img, scale);
+        const m = getMask();
+        if (m) {
+          const orig = new ImageData(new Uint8ClampedArray(src.data), src.width, src.height);
+          PV.px.blendMask(orig, img, m);
+          octx.putImageData(orig, 0, 0);
+        } else octx.putImageData(img, 0, 0);
+        PV.viewer.requestRender();
+      },
+      show() { PV.viewer.preview = P; },
+      end() { if (PV.viewer.preview === P) { PV.viewer.preview = null; PV.viewer.compare = null; } PV.viewer.requestRender(); },
+    };
+    P.update(() => {});
+    P.show();
+    return P;
+  };
+
+  T.toggleCompare = (on) => {
+    PV.viewer.compare = on ? { pos: 0.5 } : null;
+    PV.viewer.requestRender();
+  };
+
+  // Standard "Apply / Reset" buttons row
+  // undo everything applied since the tool was opened
+  T.restoreSession = () => {
+    const d = PV.state.cur;
+    const i = d && T._base && T._baseDoc === d ? d.history.indexOf(T._base) : -1;
+    if (i < 0 || i === d.hi) { PV.ui.toast(PV.t('nothing_to_restore')); return false; }
+    d.restore(i);
+    PV.viewer.fitToWindow(d);
+    PV.ui.toast(PV.t('restored'));
+    T.select(PV.state.tool);
+    return true;
+  };
+  T.restoreBtn = (cls) => PV.ui.btn({ label: PV.t('restore_changes'), icon: 'undo', cls: cls || '', onClick: () => T.restoreSession() });
+  T.applyRow = (onApply, onReset) => h('div', { class: 'applyrow' },
+    PV.ui.btn({ label: PV.t('apply'), icon: 'check', cls: 'primary cmp noic', onClick: onApply }),
+    T.restoreBtn('cmp noic'),
+    onReset ? PV.ui.btn({ label: PV.t('reset'), icon: 'refresh', cls: 'cmp noic', onClick: onReset }) : null);
+
+  PV.tools = T;
+})();

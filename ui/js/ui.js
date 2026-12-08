@@ -1,0 +1,254 @@
+// Small UI building helpers (no framework)
+(function () {
+  const t = (...a) => PV.t(...a);
+
+  function h(tag, props, ...children) {
+    const el = document.createElement(tag);
+    if (props) {
+      for (const k in props) {
+        const v = props[k];
+        if (v === undefined || v === null || v === false) continue;
+        if (k === 'class') el.className = v;
+        else if (k === 'style') { if (typeof v === 'string') el.style.cssText = v; else Object.assign(el.style, v); }
+        else if (k === 'html') el.innerHTML = v;
+        else if (k === 'dataset') Object.assign(el.dataset, v);
+        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+        else if (v === true) el.setAttribute(k, '');
+        else el.setAttribute(k, v);
+      }
+    }
+    const add = (c) => {
+      if (c === null || c === undefined || c === false) return;
+      if (Array.isArray(c)) c.forEach(add);
+      else el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+    };
+    children.forEach(add);
+    return el;
+  }
+
+  const UI = {};
+  UI.h = h;
+  PV.h = h;
+
+  UI.icon = (name, size) => h('span', { class: 'icwrap', html: PV.icon(name, size) });
+
+  UI.btn = ({ icon, label, title, onClick, cls = '', disabled }) =>
+    h('button', { class: 'btn ' + cls, type: 'button', title: title || label || '', onclick: onClick, disabled },
+      icon ? UI.icon(icon, 18) : null, label ? h('span', null, label) : null);
+
+  UI.field = (label, control, cls = '') =>
+    h('label', { class: 'field ' + cls }, h('span', { class: 'flabel' }, label), control);
+
+  UI.section = (title, ...kids) =>
+    h('div', { class: 'psec' }, title ? h('div', { class: 'ptitle' }, title) : null, ...kids);
+
+  UI.row = (...kids) => h('div', { class: 'prow' }, ...kids);
+
+  // Slider with number box. returns {el, get, set}
+  UI.slider = ({ label, min = 0, max = 100, step = 1, value = 0, onInput, onChange, unit = '' }) => {
+    const range = h('input', { type: 'range', min, max, step, value });
+    const num = h('input', { type: 'number', min, max, step, value, class: 'numbox' });
+    let cur = value;
+    const set = (v, fire) => {
+      v = Number(v);
+      if (Number.isNaN(v)) v = cur;
+      v = Math.min(max, Math.max(min, v));
+      cur = v; range.value = v; num.value = v;
+      if (fire && onInput) onInput(v);
+    };
+    range.addEventListener('input', () => set(range.value, true));
+    range.addEventListener('change', () => { if (onChange) onChange(cur); });
+    num.addEventListener('input', () => { if (num.value !== '' && num.value !== '-') set(num.value, true); });
+    num.addEventListener('change', () => { set(num.value, true); if (onChange) onChange(cur); });
+    range.addEventListener('dblclick', () => { set(value, true); if (onChange) onChange(cur); });
+    const el = h('div', { class: 'slider' },
+      h('div', { class: 'srow' }, h('span', { class: 'flabel' }, label), h('span', { class: 'sval' }, num, unit ? h('i', null, unit) : null)),
+      range);
+    return { el, get: () => cur, set: (v) => set(v, false), reset: () => set(value, true) };
+  };
+
+  UI.select = ({ label, options, value, onChange, cls = '' }) => {
+    const sel = h('select', { class: 'sel ' + cls },
+      options.map((o) => h('option', { value: o.v, selected: String(o.v) === String(value) }, o.l)));
+    sel.addEventListener('change', () => onChange && onChange(sel.value));
+    const el = label ? UI.field(label, sel) : sel;
+    return { el, sel, get: () => sel.value, set: (v) => { sel.value = v; } };
+  };
+
+  UI.check = ({ label, value, onChange }) => {
+    const cb = h('input', { type: 'checkbox', checked: !!value });
+    cb.addEventListener('change', () => onChange && onChange(cb.checked));
+    return { el: h('label', { class: 'check' }, cb, h('span', null, label)), cb, get: () => cb.checked, set: (v) => { cb.checked = !!v; } };
+  };
+
+  // colour input with a built-in eyedropper (picks from the image, including objects)
+  UI.color = ({ label, value, onInput, onChange, noPick }) => {
+    const inp = h('input', { type: 'color', value: value || '#000000', class: 'colorin' });
+    inp.addEventListener('input', () => onInput && onInput(inp.value));
+    inp.addEventListener('change', () => onChange && onChange(inp.value));
+    let el = inp;
+    if (!noPick) {
+      const pickBtn = UI.btn({ icon: 'eyedrop', title: PV.t('eyedropper'), cls: 'icononly eyebtn', onClick: (ev) => {
+        ev.preventDefault();
+        if (!PV.state.cur) return;
+        PV.state.pick = { cb: (c) => { inp.value = c; onInput && onInput(c); onChange && onChange(c); PV.viewer.canvas.style.cursor = ''; PV.viewer.requestRender(); } };
+        PV.viewer.canvas.style.cursor = PV.viewer.eyeCursor();
+        PV.ui.toast(PV.t('pick_hint'));
+      } });
+      el = h('span', { class: 'colorwrap' }, inp, pickBtn);
+    }
+    return { el: label ? UI.field(label, el, 'inline') : el, inp, get: () => inp.value, set: (v) => { inp.value = v; } };
+  };
+
+  UI.num = ({ label, value = 0, min, max, step = 1, onChange, cls = '' }) => {
+    const inp = h('input', { type: 'number', value, min, max, step, class: 'numbox wide ' + cls });
+    inp.addEventListener('change', () => onChange && onChange(Number(inp.value)));
+    return { el: label ? UI.field(label, inp) : inp, inp, get: () => Number(inp.value), set: (v) => { inp.value = v; } };
+  };
+
+  // tiny arithmetic parser (+ - * / % parentheses) - no eval, because the app's CSP forbids it
+  UI.evalExpr = (src) => {
+    let i = 0; const n = src.length;
+    const num = () => { const m = /^\d*\.?\d+/.exec(src.slice(i)); if (!m) throw 0; i += m[0].length; let v = parseFloat(m[0]); if (src[i] === '%') { i++; v /= 100; } return v; };
+    const atom = () => { if (src[i] === '(') { i++; const v = add(); if (src[i] !== ')') throw 0; i++; return v; } if (src[i] === '-') { i++; return -atom(); } if (src[i] === '+') { i++; return atom(); } return num(); };
+    const mul = () => { let v = atom(); while (src[i] === '*' || src[i] === '/') { const o = src[i++]; const r = atom(); v = o === '*' ? v * r : v / r; } return v; };
+    const add = () => { let v = mul(); while (src[i] === '+' || src[i] === '-') { const o = src[i++]; const r = mul(); v = o === '+' ? v + r : v - r; } return v; };
+    try { const v = add(); return i === n && isFinite(v) ? v : null; } catch (e) { return null; }
+  };
+
+  // number box that also accepts a formula such as 360/6 (evaluated into the box when leaving it)
+  UI.calc = ({ label, value = 0, min, max, step = 1, onChange, cls = '' }) => {
+    const inp = h('input', { type: 'text', inputmode: 'decimal', value, class: 'numbox wide ' + cls, title: PV.t('calc_hint') });
+    const parse = () => {
+      const src = String(inp.value).replace(/[×x]/g, '*').replace(/÷/g, '/').replace(/٫/g, '.').replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 1632).replace(/\s+/g, '');
+      const v0 = UI.evalExpr(src); let v = v0 == null ? NaN : v0;
+      if (!isFinite(v)) return null;
+      if (min != null) v = Math.max(min, v);
+      if (max != null) v = Math.min(max, v);
+      return Math.round(v * 1000) / 1000;
+    };
+    const ev = () => {
+      let v = parse(); if (v == null) v = Number(inp.dataset.last || 0);
+      inp.value = v; inp.dataset.last = v;
+      return v;
+    };
+    // keep the stored value up to date while typing too, so a panel refresh never brings back the old numbers
+    inp.addEventListener('input', () => { const v = parse(); if (v != null) { inp.dataset.last = v; onChange && onChange(v); } });
+    inp.dataset.last = value;
+    inp.addEventListener('change', () => { const v = ev(); onChange && onChange(v); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { inp.blur(); } });
+    // keyboard Up / Down arrows raise / lower the typed value; Shift = x10
+    const stepBy = (dir, big) => {
+      let v = parse(); if (v == null) v = Number(inp.dataset.last || 0);
+      v = Math.round((v + dir * step * (big ? 10 : 1)) * 1000) / 1000;
+      if (min != null) v = Math.max(min, v); if (max != null) v = Math.min(max, v);
+      inp.value = v; inp.dataset.last = v; onChange && onChange(v);
+    };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); stepBy(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey); } });
+    // mouse wheel while the box has focus, and side up / down buttons - same behaviour as the other number boxes
+    inp.addEventListener('wheel', (e) => { if (document.activeElement === inp) { e.preventDefault(); stepBy(e.deltaY < 0 ? 1 : -1, e.shiftKey); } }, { passive: false });
+    const sb = (txt, dir) => h('button', { type: 'button', tabindex: '-1', class: 'calcarrow', onmousedown: (e) => e.preventDefault(), onclick: (e) => stepBy(dir, e.shiftKey) }, txt);
+    const box = h('div', { class: 'calcbox' }, inp, h('div', { class: 'calcarrows' }, sb('▲', 1), sb('▼', -1)));
+    inp.dataset.calc = '1';
+    return { el: label ? UI.field(label, box) : box, inp, get: ev, set: (v) => { inp.value = v; inp.dataset.last = v; } };
+  };
+
+  UI.text = ({ label, value = '', onInput, placeholder = '', cls = '' }) => {
+    const inp = h('input', { type: 'text', value, placeholder, class: 'textin ' + cls });
+    inp.addEventListener('input', () => onInput && onInput(inp.value));
+    return { el: label ? UI.field(label, inp) : inp, inp, get: () => inp.value, set: (v) => { inp.value = v; } };
+  };
+
+  // segmented / toggle group of icon buttons. items: [{v, icon, label, title}]
+  UI.seg = ({ items, value, onChange, cls = '' }) => {
+    const btns = items.map((it) => h('button', {
+      type: 'button', class: 'segbtn', title: it.title || it.label || '', dataset: { v: it.v },
+      onclick: () => { set(it.v); onChange && onChange(it.v); },
+    }, it.icon ? UI.icon(it.icon, 18) : null, it.label ? h('span', null, it.label) : null));
+    const el = h('div', { class: 'seg ' + cls }, btns);
+    function set(v) { btns.forEach((b) => b.classList.toggle('on', b.dataset.v === String(v))); }
+    set(value);
+    return { el, set, get: () => (btns.find((b) => b.classList.contains('on')) || {}).dataset?.v };
+  };
+
+  // ---- modal dialog -> Promise resolving to chosen button value ----
+  UI.modal = ({ title, body, buttons }) =>
+    new Promise((resolve) => {
+      const close = (v) => { overlay.remove(); resolve(v); };
+      const btns = (buttons || [{ v: true, l: t('ok'), primary: true }]).map((b) =>
+        h('button', { class: 'btn ' + (b.primary ? 'primary' : ''), type: 'button', onclick: () => close(b.v) }, b.l));
+      const overlay = h('div', { class: 'overlay' },
+        h('div', { class: 'modal', role: 'dialog' },
+          title ? h('div', { class: 'mtitle' }, title) : null,
+          h('div', { class: 'mbody' }, body),
+          h('div', { class: 'mbtns' }, btns)));
+      document.body.appendChild(overlay);
+      const first = overlay.querySelector('.btn.primary') || overlay.querySelector('.btn');
+      if (first) first.focus();
+    });
+
+  UI.message = (msg, title) => UI.modal({ title: title || '', body: String(msg) });
+
+  UI.toastEl = null;
+  UI.toast = (msg, ms = 2600) => {
+    if (!UI.toastEl) { UI.toastEl = h('div', { class: 'toast' }); document.body.appendChild(UI.toastEl); }
+    const el = UI.toastEl;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(UI._tt);
+    UI._tt = setTimeout(() => el.classList.remove('show'), ms);
+  };
+
+  UI.progress = () => {
+    const bar = h('div', { class: 'pbar' });
+    const label = h('div', { class: 'plabel' });
+    const el = h('div', { class: 'progress' }, h('div', { class: 'ptrack' }, bar), label);
+    return { el, set: (f, text) => { bar.style.width = Math.round(f * 100) + '%'; label.textContent = text || ''; } };
+  };
+
+  // Ask: save changes? -> 'save' | 'discard' | 'cancel'
+  UI.askSave = (name) => UI.modal({
+    title: t('unsaved'),
+    body: t('unsaved_msg', name),
+    buttons: [
+      { v: 'save', l: t('save'), primary: true },
+      { v: 'discard', l: t('discard') },
+      { v: 'cancel', l: t('cancel') },
+    ],
+  });
+
+  UI.confirm = (msg, yes, no) => UI.modal({
+    body: msg,
+    buttons: [{ v: true, l: yes || t('yes'), primary: true }, { v: false, l: no || t('cancel') }],
+  });
+
+  UI.prompt = (title, value) =>
+    new Promise((resolve) => {
+      const inp = h('input', { type: 'text', class: 'textin', value: value || '' });
+      const overlay = h('div', { class: 'overlay' },
+        h('div', { class: 'modal' },
+          h('div', { class: 'mtitle' }, title),
+          h('div', { class: 'mbody' }, inp),
+          h('div', { class: 'mbtns' },
+            h('button', { class: 'btn primary', onclick: () => { overlay.remove(); resolve(inp.value); } }, t('ok')),
+            h('button', { class: 'btn', onclick: () => { overlay.remove(); resolve(null); } }, t('cancel')))));
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { overlay.remove(); resolve(inp.value); }
+        if (e.key === 'Escape') { overlay.remove(); resolve(null); }
+      });
+      document.body.appendChild(overlay);
+      inp.focus(); inp.select();
+    });
+
+  PV.ui = UI;
+
+  // Shift + Up / Down arrow = step x10 in every number box of the program
+  window.addEventListener('keydown', (e) => {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT' || el.type !== 'number' || el.dataset.calc) return;
+    if (!e.shiftKey || e.ctrlKey || e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault(); e.stopPropagation();
+    try { if (e.key === 'ArrowUp') el.stepUp(10); else el.stepDown(10); } catch (err) { /* ignore */ }
+    el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, true);
+})();

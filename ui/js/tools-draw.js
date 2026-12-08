@@ -1,0 +1,643 @@
+// Tools: Draw (shapes, pen, arrows, emoji...), Text (+tables), Image (insert pictures), Color
+(function () {
+  const U = PV.util;
+  const O = PV.objs;
+  const OE = PV.oe;
+  const h = PV.h;
+  const t = (...a) => PV.t(...a);
+  const T = PV.tools;
+  const ui = () => PV.ui;
+  const doc = () => PV.state.cur;
+
+  PV.state.style = O.styleDefaults();
+  PV.state.style.sw = 4;
+  const st = () => PV.state.style;
+  const LINEISH = ['line', 'arrow', 'free', 'pen'];
+
+  const EMOJIS = ['😀', '😂', '😍', '😎', '🤔', '😢', '😡', '👍', '👎', '👏', '🙏', '💪', '❤️', '🔥', '⭐', '✨', '🎉', '✅', '❌', '⚠️', '❓', '❗', '💡', '📌', '📍', '🔒', '🔔', '🏆', '🎯', '🚀', '☀️', '🌙', '☁️', '⚡', '🌈', '🍀', '🌸', '🐱', '🐶', '🦋', '🍎', '☕', '🎁', '📷', '📞', '✉️', '🏠', '🚗'];
+
+  // ---------- create objects with the current default style ----------
+  function base(type, props) {
+    const s = st();
+    const o = O.make(type, Object.assign({ fill: s.fill, stroke: s.stroke, sw: s.sw, fillOn: s.fillOn, strokeOn: s.strokeOn, dash: s.dash, opacity: s.opacity,
+      shadow: s.shadow, shBlur: s.shBlur, shDx: s.shDx, shDy: s.shDy, shColor: s.shColor, blur: s.blur, gradient: s.gradient, g2: s.g2, gAngle: s.gAngle, gType: s.gType || 'linear', gstops: s.gstops ? JSON.parse(JSON.stringify(s.gstops)) : null }, props || {}));
+    if (LINEISH.includes(type)) { o.stroke = s.fill; o.strokeOn = true; o.fillOn = type === 'pen' ? false : false; if (o.sw < 1) o.sw = 4; }
+    return o;
+  }
+
+  // ======================= Draw =======================
+  const draw = { sub: 'select', sides: 5, inner: 0.45, head: 'single', arcMode: 'open', a1: 200, a2: 340, radius: 0, emoji: '😀', badge: 1, penFill: true, click: 'left', hole: 0, s1: 0, s2: 360, last: {} };
+  const pen = { obj: null, drag: null, cursor: null };
+  let creating = null;
+
+  const SUBS = [
+    ['select', 'mouse', 'sub_select'], ['pen', 'pen', 'sub_pen'], ['pencil', 'pencil', 'sub_pencil'], ['line', 'line', 'sub_line'], ['arrow', 'arrow', 'sub_arrow'],
+    ['rect', 'rect', 'sub_rect'], ['ellipse', 'ellipse', 'sub_ellipse'], ['polygon', 'polygon', 'sub_polygon'], ['star', 'starshape', 'sub_star'],
+    ['arc', 'arc', 'sub_arc'], ['emoji', 'emoji', 'sub_emoji'], ['badge', 'number', 'sub_badge'], ['mouse', 'mouseobj', 'sub_mouse'],
+  ];
+
+  function typeOf(sub) { return sub === 'pencil' ? 'free' : sub === 'star' ? 'polygon' : sub === 'badge' ? 'badge' : sub; }
+
+  function startCreate(pt) {
+    const sub = draw.sub;
+    const type = typeOf(sub);
+    const o = base(type);
+    if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (o.star && o.sides < 5) o.sides = 5; }
+    if (type === 'rect') o.radius = draw.radius;
+    if (type === 'ellipse') { o.hole = draw.hole; o.s1 = draw.s1; o.s2 = draw.s2; }
+    if (type === 'arrow') o.head = draw.head;
+    if (type === 'arc') { o.mode = draw.arcMode; o.a1 = draw.a1; o.a2 = draw.a2; o.fillOn = draw.arcMode !== 'open' && st().fillOn; }
+    if (type === 'emoji') o.ch = draw.emoji;
+    if (type === 'badge') { o.n = draw.badge; o.fill = st().fill; o.stroke = PV.state.badgeStroke || '#ffffff'; }
+    if (type === 'mouse') { o.click = draw.click; }
+    o.x = pt.x; o.y = pt.y; o.w = 1; o.h = 1;
+    if (type === 'line' || type === 'arrow') { o.x = 0; o.y = 0; o.pts = [[pt.x, pt.y], [pt.x, pt.y]]; }
+    if (type === 'free') { o.x = 0; o.y = 0; o.pts = [[pt.x, pt.y]]; }
+    creating = { o, type, start: pt, last: pt };
+    doc().objects.push(o);
+  }
+
+  function updateCreate(pt, e) {
+    const c = creating;
+    const o = c.o;
+    const a = c.start;
+    let b = pt;
+    c.last = pt;
+    if (c.type === 'free') {
+      const l = o.pts[o.pts.length - 1];
+      if (Math.hypot(pt.x - l[0], pt.y - l[1]) * doc().zoom >= 2) o.pts.push([pt.x, pt.y]);
+    } else if (c.type === 'line' || c.type === 'arrow') {
+      if (e.shiftKey) { const ang = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 12)) * (Math.PI / 12); const len = Math.hypot(b.x - a.x, b.y - a.y); b = { x: a.x + Math.cos(ang) * len, y: a.y + Math.sin(ang) * len }; }
+      o.x = 0; o.y = 0; o.pts = [[a.x, a.y], [b.x, b.y]];
+    } else if (c.type === 'emoji' || c.type === 'badge' || c.type === 'mouse') {
+      const s = Math.max(28, Math.hypot(b.x - a.x, b.y - a.y) * 2);
+      o.x = a.x - s / 2; o.y = a.y - s / 2; o.w = s; o.h = s;
+    } else {
+      let w = b.x - a.x, hh = b.y - a.y;
+      if (e.shiftKey || c.type === 'polygon') { const k = Math.max(Math.abs(w), Math.abs(hh)); w = Math.sign(w || 1) * k; hh = Math.sign(hh || 1) * k; }
+      o.x = Math.min(a.x, a.x + w); o.y = Math.min(a.y, a.y + hh); o.w = Math.abs(w); o.h = Math.abs(hh);
+    }
+    PV.viewer.requestRender();
+  }
+
+  function finishCreate() {
+    const c = creating;
+    creating = null;
+    const d = doc();
+    const o = c.o;
+    const tiny = (o.type === 'line' || o.type === 'arrow') ? Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) * d.zoom < 6
+      : o.type === 'free' ? o.pts.length < 2 : (o.w * d.zoom < 6 && o.h * d.zoom < 6);
+    const mem = draw.last[o.type];
+    if (tiny) {
+      if (o.type === 'free') { d.objects = d.objects.filter((q) => q !== o); PV.viewer.requestRender(); return; }
+      const a = c.start;
+      if (o.type === 'line' || o.type === 'arrow') { const half = mem ? mem.len / 2 : 80; o.pts = [[a.x - half, a.y], [a.x + half, a.y]]; }
+      else if (o.type === 'emoji' || o.type === 'badge' || o.type === 'mouse') { o.w = o.h = mem ? mem.w : 64; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
+      else if (mem) { o.w = mem.w; o.h = mem.h; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
+      else { o.w = o.type === 'rect' || o.type === 'ellipse' ? 180 : 150; o.h = o.type === 'rect' || o.type === 'ellipse' ? 120 : 150; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
+    } else if (o.type !== 'free') {
+      draw.last[o.type] = (o.type === 'line' || o.type === 'arrow') ? { len: Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) } : { w: o.w, h: o.h };
+    }
+    if (o.pts) O.fitBox(o);
+    if (o.type === 'badge') { draw.badge += 1; }
+    O.sync(o);
+    d.commit('add ' + o.type);
+    OE.setSel([o.id]);
+    if (o.type === 'badge') T.renderPanel();
+  }
+
+  // ----- pen (Bezier) -----
+  function penFinish(close) {
+    const o = pen.obj;
+    pen.obj = null; pen.drag = null; pen.cursor = null;
+    if (!o) return;
+    if (o.anchors.length < 2) { PV.viewer.requestRender(); return; }
+    o.closed = !!close;
+    o.fillOn = !!close && draw.penFill;
+    O.fitBox(o);
+    const d = doc();
+    d.objects.push(o);
+    d.commit('pen');
+    OE.setSel([o.id]);
+  }
+
+  function penDown(pt) {
+    const d = doc();
+    if (!pen.obj) {
+      pen.obj = base('pen');
+      pen.obj.x = 0; pen.obj.y = 0; pen.obj.anchors = [];
+      OE.setSel([]);
+    }
+    const a = pen.obj.anchors;
+    if (a.length >= 2 && Math.hypot(pt.x - a[0].x, pt.y - a[0].y) * d.zoom < 10) { penFinish(true); return true; }
+    const anchor = { x: pt.x, y: pt.y, i: [0, 0], o: [0, 0] };
+    a.push(anchor);
+    pen.drag = anchor;
+    PV.viewer.requestRender();
+    return true;
+  }
+
+  // ----- tool panel -----
+  function objOptions(o) {
+    const wrap = h('div');
+    const changeAll = (fn) => { OE.mutate(fn); OE.commit('edit'); };
+    if (o.type === 'rect') wrap.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: o.radius, onInput: (v) => { draw.radius = v; OE.mutate((q) => { q.radius = v; }); }, onChange: () => OE.commit('edit') }).el);
+    if (o.type === 'polygon') {
+      wrap.appendChild(ui().slider({ label: t('sides'), min: o.star ? 5 : 3, max: 16, value: o.sides, onInput: (v) => { draw.sides = v; OE.mutate((q) => { q.sides = v; }); }, onChange: () => OE.commit('edit') }).el);
+      if (o.star) wrap.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(o.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; OE.mutate((q) => { q.inner = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
+    }
+    if (o.type === 'arrow') wrap.appendChild(ui().select({
+      label: t('arrow_head'), value: o.head, onChange: (v) => { draw.head = v; changeAll((q) => { q.head = v; }); },
+      options: [{ v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }],
+    }).el);
+    if (o.type === 'arc') {
+      wrap.appendChild(ui().select({
+        label: t('arc_mode'), value: o.mode, onChange: (v) => { draw.arcMode = v; changeAll((q) => { q.mode = v; q.fillOn = v !== 'open' && st().fillOn; }); },
+        options: [{ v: 'open', l: t('arc_open') }, { v: 'chord', l: t('arc_chord') }, { v: 'pie', l: t('arc_pie') }],
+      }).el);
+      wrap.appendChild(ui().slider({ label: t('arc_start'), min: 0, max: 360, value: Math.round(o.a1), unit: '°', onInput: (v) => { draw.a1 = v; OE.mutate((q) => { q.a1 = v; }); }, onChange: () => OE.commit('edit') }).el);
+      wrap.appendChild(ui().slider({ label: t('arc_end'), min: 0, max: 360, value: Math.round(o.a2), unit: '°', onInput: (v) => { draw.a2 = v; OE.mutate((q) => { q.a2 = v; }); }, onChange: () => OE.commit('edit') }).el);
+    }
+    if (o.type === 'ellipse') {
+      wrap.appendChild(ui().slider({ label: t('hole_size'), min: 0, max: 100, value: Math.round(o.hole || 0), unit: '%', onInput: (v) => { draw.hole = v; OE.mutate((q) => { q.hole = v; }); }, onChange: () => OE.commit('edit') }).el);
+      wrap.appendChild(ui().slider({ label: t('arc_start'), min: 0, max: 360, value: Math.round(o.s1 || 0), unit: '°', onInput: (v) => { draw.s1 = v; OE.mutate((q) => { q.s1 = v; }); }, onChange: () => OE.commit('edit') }).el);
+      wrap.appendChild(ui().slider({ label: t('arc_end'), min: 0, max: 360, value: Math.round(o.s2 == null ? 360 : o.s2), unit: '°', onInput: (v) => { draw.s2 = v; OE.mutate((q) => { q.s2 = v; }); }, onChange: () => OE.commit('edit') }).el);
+      wrap.appendChild(h('div', { class: 'hint' }, t('ellipse_hint')));
+    }
+    if (o.type === 'badge') wrap.appendChild(ui().num({ label: t('number'), value: o.n, min: 0, onChange: (v) => changeAll((q) => { q.n = v; }) }).el);
+    if (o.type === 'mouse') wrap.appendChild(ui().select({
+      label: t('mouse_click'), value: o.click, onChange: (v) => { draw.click = v; changeAll((q) => { q.click = v; }); },
+      options: [{ v: 'left', l: t('click_left') }, { v: 'right', l: t('click_right') }, { v: 'wheel', l: t('click_wheel') }, { v: 'none', l: t('click_none') }],
+    }).el);
+    if (o.type === 'emoji') wrap.appendChild(emojiGrid((ch) => changeAll((q) => { q.ch = ch; })));
+    return wrap;
+  }
+
+  function emojiGrid(onPick) {
+    return h('div', { class: 'emojigrid' }, EMOJIS.map((ch) => h('button', { type: 'button', class: 'emo', onclick: () => { draw.emoji = ch; onPick(ch); } }, ch)));
+  }
+
+  T.register({
+    id: 'draw', icon: 'brush', title: 'tool_draw', cursor: 'crosshair',
+    activate() { creating = null; pen.obj = null; },
+    deactivate() { if (pen.obj) penFinish(false); creating = null; },
+    panel(body) {
+      const grid = h('div', { class: 'subgrid' }, SUBS.map(([id, icon, title]) => h('button', {
+        type: 'button', class: 'subbtn' + (draw.sub === id ? ' on' : ''), title: t(title),
+        onclick: () => { if (pen.obj) penFinish(false); draw.sub = id; T.renderPanel(); },
+      }, ui().icon(icon, 20))));
+      body.appendChild(ui().section(t('shapes'), grid));
+      const one = OE.single();
+      const opts = h('div');
+      if (one) opts.appendChild(objOptions(one));
+      else {
+        const s = draw.sub;
+        if (s === 'rect') opts.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: draw.radius, onInput: (v) => { draw.radius = v; } }).el);
+        if (s === 'polygon' || s === 'star') opts.appendChild(ui().slider({ label: t('sides'), min: s === 'star' ? 5 : 3, max: 16, value: Math.max(draw.sides, s === 'star' ? 5 : 3), onInput: (v) => { draw.sides = v; } }).el);
+        if (s === 'star') opts.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(draw.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; } }).el);
+        if (s === 'arrow') opts.appendChild(ui().select({ label: t('arrow_head'), value: draw.head, onChange: (v) => { draw.head = v; }, options: [{ v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }] }).el);
+        if (s === 'arc') {
+          opts.appendChild(ui().select({ label: t('arc_mode'), value: draw.arcMode, onChange: (v) => { draw.arcMode = v; }, options: [{ v: 'open', l: t('arc_open') }, { v: 'chord', l: t('arc_chord') }, { v: 'pie', l: t('arc_pie') }] }).el);
+          opts.appendChild(ui().slider({ label: t('arc_start'), min: 0, max: 360, value: draw.a1, unit: '°', onInput: (v) => { draw.a1 = v; } }).el);
+          opts.appendChild(ui().slider({ label: t('arc_end'), min: 0, max: 360, value: draw.a2, unit: '°', onInput: (v) => { draw.a2 = v; } }).el);
+        }
+        if (s === 'ellipse') {
+          opts.appendChild(ui().slider({ label: t('hole_size'), min: 0, max: 100, value: draw.hole, unit: '%', onInput: (v) => { draw.hole = v; } }).el);
+          opts.appendChild(ui().slider({ label: t('arc_start'), min: 0, max: 360, value: draw.s1, unit: '°', onInput: (v) => { draw.s1 = v; } }).el);
+          opts.appendChild(ui().slider({ label: t('arc_end'), min: 0, max: 360, value: draw.s2, unit: '°', onInput: (v) => { draw.s2 = v; } }).el);
+          opts.appendChild(h('div', { class: 'hint' }, t('ellipse_hint')));
+        }
+        if (s === 'emoji') opts.appendChild(emojiGrid(() => { }));
+        if (s === 'badge') opts.appendChild(ui().row(ui().num({ label: t('next_number'), value: draw.badge, min: 0, onChange: (v) => { draw.badge = v; } }).el,
+          ui().btn({ label: t('restart_numbering'), icon: 'refresh', onClick: () => { draw.badge = 1; T.renderPanel(); } })));
+        if (s === 'mouse') opts.appendChild(ui().select({ label: t('mouse_click'), value: draw.click, onChange: (v) => { draw.click = v; }, options: [{ v: 'left', l: t('click_left') }, { v: 'right', l: t('click_right') }, { v: 'wheel', l: t('click_wheel') }, { v: 'none', l: t('click_none') }] }).el);
+        if (s === 'pen') { opts.appendChild(ui().check({ label: t('pen_fill'), value: draw.penFill, onChange: (v) => { draw.penFill = v; } }).el); opts.appendChild(h('div', { class: 'hint' }, t('pen_hint'))); }
+        if (s === 'select') opts.appendChild(h('div', { class: 'hint' }, t('select_obj_hint')));
+      }
+      if (opts.childNodes.length) body.appendChild(ui().section(t('options'), opts));
+      if (draw.sub !== 'emoji' && one?.type !== 'emoji') body.appendChild(OE.stylePanel({ noFill: one ? (LINEISH.includes(one.type) && one.type !== 'pen') : LINEISH.includes(typeOf(draw.sub)), noDash: false }));
+      body.appendChild(OE.transformPanel());
+      body.appendChild(OE.arrangePanel({ merge: true }));
+    },
+    refresh() { T.renderPanel(); },
+    pointerDown(pt, e) {
+      if (!pen.obj && draw.sub !== 'select' && PV.settings.mouseIs('drawSelectTool', e, 'Click')) { draw.sub = 'select'; T.renderPanel(); }
+      if (!pen.obj && OE.pointerDown(pt, e, { onlyHandles: draw.sub !== 'select' })) return true;
+      if (draw.sub === 'select') return true;
+      if (draw.sub === 'pen') return penDown(pt);
+      OE.setSel([]);
+      startCreate(pt);
+      return true;
+    },
+    pointerMove(pt, e) {
+      if (OE.drag) { OE.pointerMove(pt, e); return; }
+      if (pen.obj && pen.drag) {
+        const a = pen.drag;
+        a.o = [pt.x - a.x, pt.y - a.y]; a.i = [-a.o[0], -a.o[1]];
+        PV.viewer.requestRender();
+        return;
+      }
+      if (creating) updateCreate(pt, e);
+    },
+    pointerUp(pt, e) {
+      if (OE.drag) { OE.pointerUp(pt, e); return; }
+      if (pen.obj) { pen.drag = null; return; }
+      if (creating) finishCreate();
+    },
+    hover(pt, e) {
+      const c = OE.hover(pt, e);
+      PV.viewer.canvas.style.cursor = c || (draw.sub === 'select' ? 'default' : 'crosshair');
+      if (pen.obj) { pen.cursor = pt; PV.viewer.requestRender(); }
+    },
+    dblClick(pt, e) { if (pen.obj) { pen.obj.anchors.pop(); penFinish(false); return; } if (draw.sub === 'select') OE.dblClick(pt, e); },
+    key(e) {
+      if (pen.obj && (e.key === 'Enter')) { penFinish(false); return true; }
+      if (pen.obj && e.key === 'Escape') { pen.obj = null; PV.viewer.requestRender(); return true; }
+      return false;
+    },
+    drawOverlay(ctx, d, z) {
+      if (pen.obj) {
+        const o = pen.obj;
+        ctx.save();
+        if (o.anchors.length > 1) O.render(ctx, o, z);
+        const px = 1 / z;
+        ctx.lineWidth = px; ctx.strokeStyle = '#2f7df6'; ctx.fillStyle = '#ffffff';
+        o.anchors.forEach((a, i) => {
+          if (a.o[0] || a.o[1]) {
+            ctx.beginPath(); ctx.moveTo(a.x + a.i[0], a.y + a.i[1]); ctx.lineTo(a.x + a.o[0], a.y + a.o[1]); ctx.stroke();
+            [[a.i[0], a.i[1]], [a.o[0], a.o[1]]].forEach((q) => { ctx.beginPath(); ctx.arc(a.x + q[0], a.y + q[1], 3 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+          }
+          ctx.beginPath(); ctx.rect(a.x - 4 * px, a.y - 4 * px, 8 * px, 8 * px); ctx.fillStyle = i === 0 ? '#2f7df6' : '#ffffff'; ctx.fill(); ctx.stroke();
+        });
+        if (pen.cursor && o.anchors.length) {
+          const l = o.anchors[o.anchors.length - 1];
+          ctx.setLineDash([4 * px, 4 * px]);
+          ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(pen.cursor.x, pen.cursor.y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      OE.drawOverlay(ctx, d, z);
+    },
+  });
+
+  // ======================= Text =======================
+  const textState = { pendingFocus: false, tw: 3, th: 3 };
+
+  function newText(pt, width) {
+    const s = st();
+    const o = O.make('text', {
+      text: t('sample_text'), fill: s.fill, stroke: s.stroke, strokeOn: false, sw: 2, opacity: s.opacity,
+      shadow: s.shadow, shBlur: s.shBlur, shDx: s.shDx, shDy: s.shDy, shColor: s.shColor, blur: 0,
+      x: pt.x, y: pt.y, w: Math.max(80, width || 360), size: Math.max(24, Math.round(doc().h / 18)), align: 'start',
+    });
+    OE.add(o, 'add text');
+    textState.pendingFocus = true;
+    T.renderPanel();
+  }
+
+  function tableEditor(o) {
+    const wrap = h('div');
+    const rows = ui().num({ label: t('rows'), value: o.rows, min: 1, max: 20, onChange: (v) => { OE.mutate((q) => O.resizeTable(q, v, q.cols)); OE.commit('table'); } });
+    const cols = ui().num({ label: t('cols'), value: o.cols, min: 1, max: 12, onChange: (v) => { OE.mutate((q) => O.resizeTable(q, q.rows, v)); OE.commit('table'); } });
+    wrap.appendChild(ui().row(rows.el, cols.el));
+    wrap.appendChild(h('div', { class: 'hint' }, t('table_edit_hint')));
+    wrap.appendChild(ui().check({ label: t('table_header'), value: o.header, onChange: (v) => { OE.mutate((q) => { q.header = v; }); OE.commit('table'); } }).el);
+    wrap.appendChild(ui().row(
+      ui().color({ label: t('table_header_color'), value: o.hbg, onInput: (v) => OE.mutate((q) => { q.hbg = v; }), onChange: () => OE.commit('table') }).el,
+      ui().color({ label: t('table_body_color'), value: o.bg, onInput: (v) => OE.mutate((q) => { q.bg = v; }), onChange: () => OE.commit('table') }).el));
+    return ui().section(t('table'), wrap);
+  }
+
+  function textPanel(body) {
+    const one = OE.single();
+    const tbl = one && one.type === 'table' ? one : null;
+    const txt = one && one.type === 'text' ? one : null;
+    if (txt) {
+      const ta = h('textarea', { class: 'textarea', rows: 4, dir: 'auto', value: txt.text });
+      ta.value = txt.text;
+      ta.addEventListener('input', () => { OE.mutate((q) => { q.text = ta.value; }); });
+      ta.addEventListener('change', () => OE.commit('text'));
+      ta.addEventListener('blur', () => { /* commit done on change */ });
+      body.appendChild(ui().section(t('text'), ta));
+      if (textState.pendingFocus) { textState.pendingFocus = false; setTimeout(() => { ta.focus(); ta.select(); }, 30); }
+      const fonts = ui().select({ label: t('font'), value: txt.font, options: O.FONTS.map((f) => ({ v: f, l: f })), onChange: (v) => { OE.mutate((q) => { q.font = v; }); OE.commit('font'); } });
+      const size = ui().num({ label: t('font_size'), value: txt.size, min: 4, max: 800, onChange: (v) => { OE.mutate((q) => { q.size = U.clamp(v || 12, 4, 800); }); OE.commit('font size'); } });
+      const tog = (key, icon, title) => {
+        const b = ui().btn({ icon, title, cls: 'icononly' + (txt[key] ? ' on' : ''), onClick: () => { const v = !OE.single()[key]; b.classList.toggle('on', v); OE.mutate((q) => { q[key] = v; }); OE.commit('text style'); } });
+        return b;
+      };
+      const al = ui().seg({
+        value: txt.align, onChange: (v) => { OE.mutate((q) => { q.align = v; }); OE.commit('align'); },
+        items: [{ v: 'start', icon: PV.i18n.isRtl() ? 'alignr' : 'alignl', title: t('align_start') }, { v: 'center', icon: 'alignc', title: t('align_center') }, { v: 'end', icon: PV.i18n.isRtl() ? 'alignl' : 'alignr', title: t('align_end') }],
+      });
+      const dir = ui().seg({
+        value: txt.dir, onChange: (v) => { OE.mutate((q) => { q.dir = v; }); OE.commit('direction'); },
+        items: [{ v: 'auto', label: 'Auto' }, { v: 'ltr', label: 'LTR' }, { v: 'rtl', label: 'RTL' }],
+      });
+      body.appendChild(ui().section(t('font'), fonts.el, size.el,
+        h('div', { class: 'btnrow' }, tog('bold', 'bold', t('bold')), tog('italic', 'italic', t('italic')), tog('underline', 'underline', t('underline'))),
+        al.el, h('div', { class: 'ptitle sub' }, t('direction')), dir.el,
+        ui().slider({ label: t('line_height'), min: 80, max: 300, value: Math.round(txt.lh * 100), unit: '%', onInput: (v) => OE.mutate((q) => { q.lh = v / 100; }), onChange: () => OE.commit('line height') }).el,
+        ui().slider({ label: t('padding'), min: 0, max: 80, value: txt.pad, onInput: (v) => OE.mutate((q) => { q.pad = v; }), onChange: () => OE.commit('padding') }).el,
+        ui().row(ui().check({ label: t('background'), value: txt.bgOn, onChange: (v) => { OE.mutate((q) => { q.bgOn = v; }); OE.commit('background'); } }).el,
+          ui().color({ value: txt.bg, onInput: (v) => OE.mutate((q) => { q.bg = v; }), onChange: () => OE.commit('background') }).el)));
+    } else if (tbl) {
+      body.appendChild(tableEditor(tbl));
+      const fonts = ui().select({ label: t('font'), value: tbl.font, options: O.FONTS.map((f) => ({ v: f, l: f })), onChange: (v) => { OE.mutate((q) => { q.font = v; }); OE.commit('font'); } });
+      const size = ui().num({ label: t('font_size'), value: tbl.size, min: 6, max: 300, onChange: (v) => { OE.mutate((q) => { q.size = v; }); OE.commit('font size'); } });
+      body.appendChild(ui().section(t('font'), fonts.el, size.el));
+    } else {
+      body.appendChild(h('div', { class: 'hint' }, t('text_hint')));
+      const rows = ui().num({ label: t('rows'), value: textState.th, min: 1, max: 20, onChange: (v) => { textState.th = v; } });
+      const cols = ui().num({ label: t('cols'), value: textState.tw, min: 1, max: 12, onChange: (v) => { textState.tw = v; } });
+      body.appendChild(ui().section(t('table'), ui().row(rows.el, cols.el), h('div', { class: 'applyrow' }, ui().btn({
+        label: t('insert_table'), icon: 'table', cls: 'primary',
+        onClick: () => {
+          const d = doc();
+          const tb = O.make('table', { x: d.w * 0.15, y: d.h * 0.15, w: d.w * 0.7, size: Math.max(14, Math.round(d.h / 40)), fill: '#ffffff', stroke: st().stroke, sw: Math.max(1, Math.round(d.h / 600)) });
+          O.resizeTable(tb, textState.th, textState.tw);
+          OE.add(tb, 'add table');
+          T.renderPanel();
+        },
+      }))));
+    }
+    if (txt) body.appendChild(OE.stylePanel({ noDash: true }));
+    body.appendChild(OE.transformPanel());
+    body.appendChild(OE.arrangePanel());
+  }
+
+  T.register({
+    id: 'text', icon: 'text', title: 'tool_text', cursor: 'text',
+    panel: textPanel,
+    refresh() { T.renderPanel(); },
+    dblClick(pt, e) { OE.dblClick(pt, e); },
+    pointerDown(pt, e) {
+      // right button: behave as the select-and-move tool instead of creating text
+      if (PV.settings.mouseIs('drawSelectTool', e, 'Click')) return OE.pointerDown(pt, e);
+      if (OE.pointerDown(pt, e, { noMarquee: true })) return true;
+      textState.create = { start: pt };
+      return true;
+    },
+    pointerMove(pt, e) {
+      if (OE.drag) { OE.pointerMove(pt, e); return; }
+      if (textState.create) { textState.create.cur = pt; PV.viewer.requestRender(); }
+    },
+    pointerUp(pt, e) {
+      if (OE.drag) { OE.pointerUp(pt, e); return; }
+      const c = textState.create;
+      textState.create = null;
+      if (!c) return;
+      const w = Math.abs(pt.x - c.start.x) * doc().zoom < 20 ? 0 : Math.abs(pt.x - c.start.x);
+      newText({ x: Math.min(c.start.x, pt.x), y: c.start.y }, w);
+    },
+    hover(pt, e) { PV.viewer.canvas.style.cursor = OE.hover(pt, e) || 'text'; },
+    drawOverlay(ctx, d, z) {
+      OE.drawOverlay(ctx, d, z);
+      const c = textState.create;
+      if (c && c.cur) {
+        ctx.save(); ctx.strokeStyle = '#2f7df6'; ctx.setLineDash([5 / z, 3 / z]); ctx.lineWidth = 1 / z;
+        ctx.strokeRect(Math.min(c.start.x, c.cur.x), c.start.y, Math.abs(c.cur.x - c.start.x), 40 / z);
+        ctx.restore();
+      }
+    },
+  });
+
+  // ======================= Image (insert pictures) =======================
+  async function insertImageFromCanvas(cv) {
+    const d = doc();
+    if (!d) return;
+    const k = Math.min(1, (d.w * 0.6) / cv.width, (d.h * 0.6) / cv.height);
+    const w = cv.width * k, hh = cv.height * k;
+    const o = O.make('image', { img: cv, x: (d.w - w) / 2, y: (d.h - hh) / 2, w, h: hh });
+    OE.add(o, 'insert image');
+    T.select('image');
+  }
+  PV.insertImageCanvas = insertImageFromCanvas;
+
+  async function pickAndInsert() {
+    const files = await PV.api.pickFiles({ multiple: false });
+    if (!files.length) return;
+    try { const { canvas } = await PV.api.loadCanvas(files[0]); await insertImageFromCanvas(canvas); } catch (e) { PV.ui.message(String(e.message || e)); }
+  }
+
+  T.register({
+    id: 'image', icon: 'image', title: 'tool_image', cursor: 'default',
+    panel(body) {
+      body.appendChild(ui().section(t('insert_image'),
+        h('div', { class: 'btnrow' },
+          ui().btn({ icon: 'upload', label: t('from_file'), cls: 'primary compact', onClick: pickAndInsert }),
+          ui().btn({ icon: 'paste', label: t('from_clipboard_s'), title: t('from_clipboard'), cls: 'compact', onClick: () => PV.app.pasteFromClipboard() })),
+        h('div', { class: 'hint' }, t('image_tool_hint'))));
+      const one = OE.single();
+      if (one && one.type === 'image') {
+        body.appendChild(ui().section(t('picture'),
+          ui().slider({ label: t('corner_radius'), min: 0, max: 400, value: one.radius, onInput: (v) => OE.mutate((q) => { q.radius = v; }), onChange: () => OE.commit('radius') }).el));
+        body.appendChild(OE.stylePanel({ noFill: true, noDash: false }));
+      }
+      body.appendChild(OE.transformPanel());
+      body.appendChild(OE.arrangePanel());
+    },
+    refresh() { T.renderPanel(); },
+    dblClick(pt, e) { OE.dblClick(pt, e); },
+    pointerDown(pt, e) { return OE.pointerDown(pt, e); },
+    pointerMove(pt, e) { OE.pointerMove(pt, e); },
+    pointerUp(pt, e) { OE.pointerUp(pt, e); },
+    hover(pt, e) { PV.viewer.canvas.style.cursor = OE.hover(pt, e) || 'default'; },
+    drawOverlay: (ctx, d, z) => OE.drawOverlay(ctx, d, z),
+  });
+
+  // ======================= Color =======================
+  const DEFAULT_COLORS = { fill: '#2f7df6', stroke: '#ffffff' };
+  const PALETTE = ['#000000', '#ffffff', '#e5484d', '#f76b15', '#ffd43b', '#30a46c', '#12a594', '#2f7df6', '#6e56cf', '#e93d82', '#8b8d98', '#7c4a2d'];
+
+  function applyColor(k, v, live) {
+    st()[k] = v;
+    OE.mutate((o) => { if (k === 'fill' && LINEISH.includes(o.type)) { o.stroke = v; } else o[k] = v; });
+    if (!live) OE.commit('color');
+    PV.bus.emit('colorschanged');
+  }
+
+  // ---------- gradient editor (Photoshop-like bar with stops and midpoints) ----------
+  function gradEditor({ s, gstops, push }) {
+    let sel = 0;
+    const bar = h('div', { class: 'gbar' });
+    const track = h('div', { class: 'gtrack' });
+    const wrap = h('div', { class: 'gwrap' }, h('div', { class: 'gmids' }), track, h('div', { class: 'gstopsrow' }));
+    const mids = wrap.firstChild, stopsRow = wrap.lastChild;
+    track.appendChild(bar);
+    const detail = h('div', { class: 'gdetail' });
+    const sorted = () => gstops().sort((a, b) => a.p - b.p);
+    const css = () => {
+      const st = sorted();
+      const parts = [];
+      st.forEach((x, i) => {
+        parts.push(`${O.rgba(x.c, x.a)} ${(x.p * 100).toFixed(1)}%`);
+        const n = st[i + 1];
+        if (n && Math.abs((x.m == null ? 0.5 : x.m) - 0.5) > 0.001) {
+          const pw = Math.log(0.5) / Math.log(U.clamp(x.m, 0.05, 0.95));
+          for (let k = 1; k < 8; k++) {
+            const q = k / 8, y = Math.pow(q, pw), A = parseInt(x.c.slice(1), 16), B = parseInt(n.c.slice(1), 16);
+            const ch = (sh) => Math.round(((A >> sh) & 255) + (((B >> sh) & 255) - ((A >> sh) & 255)) * y);
+            parts.push(`rgba(${ch(16)},${ch(8)},${ch(0)},${x.a + (n.a - x.a) * y}) ${((x.p + (n.p - x.p) * q) * 100).toFixed(1)}%`);
+          }
+        }
+      });
+      return `linear-gradient(to right, ${parts.join(', ')})`;
+    };
+    const draw = () => {
+      const st = sorted();
+      bar.style.background = css();
+      stopsRow.textContent = ''; mids.textContent = '';
+      st.forEach((x, i) => {
+        const b = h('div', { class: 'gstop' + (i === sel ? ' on' : ''), style: { left: x.p * 100 + '%' } }, h('i', { style: { background: x.c } }));
+        b.addEventListener('pointerdown', (e) => {
+          e.preventDefault(); e.stopPropagation(); sel = i; b.setPointerCapture(e.pointerId);
+          const r = track.getBoundingClientRect();
+          const mv = (ev) => { const cur = sorted()[sel]; cur.p = U.clamp((ev.clientX - r.left) / r.width, 0, 1); bar.style.background = css(); b.style.left = cur.p * 100 + '%'; push(false); showDetail(); };
+          const up = () => { b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); sel = sorted().indexOf(cur0); push(true); draw(); showDetail(); };
+          const cur0 = x;
+          b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up);
+          draw2(); showDetail();
+        });
+        stopsRow.appendChild(b);
+        const n = st[i + 1];
+        if (n) {
+          const m = x.m == null ? 0.5 : x.m;
+          const d = h('div', { class: 'gmid', style: { left: (x.p + (n.p - x.p) * m) * 100 + '%' } });
+          d.addEventListener('pointerdown', (e) => {
+            e.preventDefault(); e.stopPropagation(); d.setPointerCapture(e.pointerId);
+            const r = track.getBoundingClientRect();
+            const mv = (ev) => { const f = (((ev.clientX - r.left) / r.width) - x.p) / Math.max(0.001, n.p - x.p); x.m = U.clamp(f, 0.05, 0.95); d.style.left = (x.p + (n.p - x.p) * x.m) * 100 + '%'; bar.style.background = css(); push(false); };
+            const up = () => { d.removeEventListener('pointermove', mv); d.removeEventListener('pointerup', up); push(true); };
+            d.addEventListener('pointermove', mv); d.addEventListener('pointerup', up);
+          });
+          d.addEventListener('dblclick', () => { x.m = 0.5; push(true); draw(); });
+          mids.appendChild(d);
+        }
+      });
+    };
+    const draw2 = () => stopsRow.querySelectorAll('.gstop').forEach((el, i) => el.classList.toggle('on', i === sel));
+    // click on the bar: new stop with the colour found there
+    track.addEventListener('pointerdown', (e) => {
+      const r = track.getBoundingClientRect();
+      const p = U.clamp((e.clientX - r.left) / r.width, 0, 1);
+      const st = sorted();
+      let lo = st[0], hi = st[st.length - 1];
+      for (let i = 0; i < st.length - 1; i++) if (p >= st[i].p && p <= st[i + 1].p) { lo = st[i]; hi = st[i + 1]; }
+      const k = hi.p === lo.p ? 0 : U.clamp((p - lo.p) / (hi.p - lo.p), 0, 1);
+      const A = parseInt(lo.c.slice(1), 16), B = parseInt(hi.c.slice(1), 16);
+      const ch = (sh) => Math.round(((A >> sh) & 255) + (((B >> sh) & 255) - ((A >> sh) & 255)) * k);
+      const c = '#' + [16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, '0')).join('');
+      const ns = { p, c, a: lo.a + (hi.a - lo.a) * k, m: 0.5 };
+      gstops().push(ns);
+      sel = sorted().indexOf(ns);
+      push(true); draw(); showDetail();
+    });
+    const colorIn = ui().color({ label: t('color'), value: '#000000', onInput: (v) => { cur().c = v; bar.style.background = css(); stopsRow.children[sel] && (stopsRow.children[sel].firstChild.style.background = v); push(false); }, onChange: () => push(true) });
+    const opIn = ui().slider({ label: t('opacity'), min: 0, max: 100, value: 100, unit: '%', onInput: (v) => { cur().a = v / 100; bar.style.background = css(); push(false); }, onChange: () => push(true) });
+    const posIn = ui().num({ label: t('position'), value: 0, min: 0, max: 100, step: 1, onChange: (v) => { cur().p = U.clamp(v, 0, 100) / 100; const c = cur(); sel = sorted().indexOf(c); push(true); draw(); showDetail(); } });
+    const delBtn = ui().btn({ icon: 'trash', label: t('delete'), onClick: () => { if (gstops().length <= 2) { PV.ui.toast(t('grad_min_stops')); return; } const c = cur(); s.gstops = gstops().filter((q) => q !== c); sel = 0; push(true); draw(); showDetail(); } });
+    const cur = () => sorted()[Math.min(sel, gstops().length - 1)];
+    function showDetail() {
+      const c = cur();
+      colorIn.set(c.c); opIn.set ? opIn.set(Math.round(c.a * 100)) : null; posIn.set(Math.round(c.p * 100));
+    }
+    // type / angle / reverse in one row
+    const typeSel = ui().select({ label: t('grad_type'), value: s.gType || 'linear', options: [{ v: 'linear', l: t('linear') }, { v: 'radial', l: t('radial') }], onChange: (v) => { s.gType = v; push(true); } });
+    const angIn = ui().num({ label: t('angle'), value: s.gAngle, min: 0, max: 360, onChange: (v) => { s.gAngle = v || 0; push(true); } });
+    const revBtn = ui().btn({ icon: 'swap', label: t('reverse'), onClick: () => {
+      const st = sorted(); const rev = st.map((x, i) => ({ p: 1 - x.p, c: x.c, a: x.a, m: st[i - 1] ? 1 - (st[i - 1].m == null ? 0.5 : st[i - 1].m) : 0.5 })).reverse();
+      s.gstops = rev; sel = Math.max(0, rev.length - 1 - sel); push(true); draw(); showDetail();
+    } });
+    draw(); showDetail();
+    return h('div', { class: 'grad' },
+      h('div', { class: 'grow' }, typeSel.el, angIn.el, revBtn),
+      wrap, h('div', { class: 'hint' }, t('grad_hint')),
+      h('div', { class: 'gcolorrow' }, colorIn.el), opIn.el, h('div', { class: 'grow2' }, posIn.el, delBtn));
+  }
+
+  T.register({
+    id: 'color', icon: 'palette', title: 'tool_color', cursor: 'default',
+    // the mouse selects / moves shapes here too, so the colour can be chosen for the shape you pick
+    refresh() {
+      const one = OE.single();
+      if (one && one.type !== 'image') {
+        const s = st();
+        ['fill', 'stroke', 'gradient', 'g2', 'gAngle', 'gType'].forEach((k) => { if (one[k] !== undefined) s[k] = one[k]; });
+        s.gstops = one.gstops ? JSON.parse(JSON.stringify(one.gstops)) : null;
+      }
+      T.renderPanel();
+    },
+    dblClick(pt, e) { OE.dblClick(pt, e); },
+    pointerDown(pt, e) { return OE.pointerDown(pt, e); },
+    pointerMove(pt, e) { OE.pointerMove(pt, e); },
+    pointerUp(pt, e) { OE.pointerUp(pt, e); },
+    hover(pt, e) { PV.viewer.canvas.style.cursor = OE.hover(pt, e) || 'default'; },
+    drawOverlay: (ctx, d, z) => OE.drawOverlay(ctx, d, z),
+    panel(body) {
+      const s = st();
+      const fillIn = ui().color({ value: s.fill, onInput: (v) => applyColor('fill', v, true), onChange: () => OE.commit('color') });
+      const strokeIn = ui().color({ value: s.stroke, onInput: (v) => applyColor('stroke', v, true), onChange: () => OE.commit('color') });
+      const sync = () => { fillIn.set(s.fill); strokeIn.set(s.stroke); };
+      const pick = (k) => {
+        PV.state.pick = { cb: (c) => { applyColor(k, c); sync(); PV.viewer.canvas.style.cursor = ''; } };
+        PV.ui.toast(t('pick_hint'));
+      };
+      body.appendChild(ui().section(t('colors'),
+        h('div', { class: 'colorrow' }, h('span', { class: 'flabel' }, t('fill')), fillIn.el),
+        h('div', { class: 'colorrow' }, h('span', { class: 'flabel' }, t('stroke')), strokeIn.el),
+        h('div', { class: 'btnrow' },
+          ui().btn({ icon: 'swap', label: t('swap_colors'), cls: 'compact tight', onClick: () => { const a = s.fill, b = s.stroke; applyColor('fill', b); applyColor('stroke', a); sync(); } }),
+          ui().btn({ icon: 'refresh', label: t('default_colors'), cls: 'compact tight', onClick: () => { applyColor('fill', DEFAULT_COLORS.fill); applyColor('stroke', DEFAULT_COLORS.stroke); sync(); } }))));
+      const custom = () => (PV.settings.data.customPalette = PV.settings.data.customPalette || []);
+      const gradCss = (g) => {
+        const sts = g.stops.slice().sort((x, y) => x.p - y.p).map((x) => `${O.rgba(x.c, x.a)} ${(x.p * 100).toFixed(1)}%`).join(', ');
+        return g.type === 'radial' ? `radial-gradient(circle, ${sts})` : `linear-gradient(${(g.angle || 0) + 90}deg, ${sts})`;
+      };
+      const sameItem = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const applyGrad = (g) => {
+        s.gradient = true; s.gstops = JSON.parse(JSON.stringify(g.stops)); s.gType = g.type; s.gAngle = g.angle || 0;
+        OE.mutate((o) => { o.gradient = true; o.gstops = JSON.parse(JSON.stringify(g.stops)); o.gType = g.type; o.gAngle = g.angle || 0; });
+        OE.commit('gradient'); T.renderPanel();
+      };
+      const swatch = (c, isCustom) => {
+        const isG = typeof c === 'object';
+        return h('button', {
+          type: 'button', class: 'swatch', style: { background: isG ? gradCss(c) : c }, title: isG ? t('gradient') : c,
+          onclick: (e) => {
+            if (isCustom && e.altKey) { PV.settings.data.customPalette = custom().filter((x) => !sameItem(x, c)); PV.settings.save(); T.renderPanel(); return; }
+            if (isG) { applyGrad(c); return; }
+            applyColor(e.shiftKey ? 'stroke' : 'fill', c); sync();
+          },
+          oncontextmenu: (e) => { e.preventDefault(); if (!isG) { applyColor('stroke', c); sync(); } },
+        });
+      };
+      const addBtn = h('button', {
+        type: 'button', class: 'swatch addswatch', title: t('add_to_palette'),
+        onclick: () => {
+          if (st().gradient) {
+            // gradient mode: the whole current gradient goes into the palette
+            const g = { stops: JSON.parse(JSON.stringify(gstops())), type: s.gType || 'linear', angle: s.gAngle || 0 };
+            if (!custom().some((x) => sameItem(x, g))) { custom().push(g); PV.settings.save(); }
+          } else {
+            const c = st().fill.toLowerCase();
+            if (!PALETTE.includes(c) && !custom().includes(c)) { custom().push(c); PV.settings.save(); }
+          }
+          T.renderPanel();
+        },
+      }, '+');
+      body.appendChild(ui().section(t('palette'), h('div', { class: 'swatches' }, PALETTE.map((c) => swatch(c, false)).concat(custom().map((c) => swatch(c, true)), [addBtn])), h('div', { class: 'hint' }, t('palette_hint') + ' ' + t('palette_add_hint'))));
+      const gMode = ui().seg({
+        value: s.gradient ? 'grad' : 'solid',
+        items: [{ v: 'solid', label: t('solid_color') }, { v: 'grad', label: t('gradient') }],
+        onChange: (v) => { s.gradient = v === 'grad'; OE.mutate((o) => { o.gradient = s.gradient; if (s.gradient) copyGrad(o); }); OE.commit('gradient'); gBox.style.display = s.gradient ? '' : 'none'; },
+      });
+      const copyGrad = (o) => { o.gstops = JSON.parse(JSON.stringify(gstops())); o.gType = s.gType || 'linear'; o.gAngle = s.gAngle; };
+      const gstops = () => { if (!s.gstops) s.gstops = [{ p: 0, c: s.fill, a: 1, m: 0.5 }, { p: 1, c: s.g2, a: 1, m: 0.5 }]; return s.gstops; };
+      const push = (commit) => { OE.mutate((o) => { o.gradient = true; copyGrad(o); }); if (commit) OE.commit('gradient'); };
+      const gBox = h('div', { style: { display: s.gradient ? '' : 'none' } }, gradEditor({ s, gstops, push }));
+      body.appendChild(ui().section(t('fill_type'), gMode.el, gBox));
+      body.appendChild(h('div', { class: 'hint' }, t('color_tool_hint')));
+    },
+  });
+})();

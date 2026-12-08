@@ -1,0 +1,612 @@
+// Selecting, moving, resizing, rotating and arranging drawn objects (shared by the draw, text and image tools)
+(function () {
+  const U = PV.util;
+  const O = PV.objs;
+  const h = PV.h;
+  const t = (...a) => PV.t(...a);
+  const OE = { drag: null };
+  const doc = () => PV.state.cur;
+  const HANDLES = [
+    ['nw', -1, -1, 'nwse-resize'], ['n', 0, -1, 'ns-resize'], ['ne', 1, -1, 'nesw-resize'], ['e', 1, 0, 'ew-resize'],
+    ['se', 1, 1, 'nwse-resize'], ['s', 0, 1, 'ns-resize'], ['sw', -1, 1, 'nesw-resize'], ['w', -1, 0, 'ew-resize'],
+  ];
+
+  OE.selected = () => { const d = doc(); return d ? d.objects.filter((o) => d.sel.includes(o.id)) : []; };
+  OE.single = () => { const s = OE.selected(); return s.length === 1 ? s[0] : null; };
+
+  let lastKey = '';
+  OE.setSel = (ids) => {
+    const d = doc();
+    if (!d) return;
+    d.sel = ids;
+    const key = ids.join(',');
+    PV.viewer.requestRender();
+    if (key !== lastKey) { lastKey = key; PV.bus.emit('selchanged'); }
+  };
+  OE.add = (o, label) => {
+    const d = doc();
+    O.sync(o);
+    d.objects.push(o);
+    d.commit(label || 'add');
+    OE.setSel([o.id]);
+    PV.viewer.requestRender();
+  };
+  OE.remove = () => {
+    const d = doc();
+    if (!d || !d.sel.length) return false;
+    d.objects = d.objects.filter((o) => !d.sel.includes(o.id));
+    d.commit('delete');
+    OE.setSel([]);
+    return true;
+  };
+  OE.duplicate = () => {
+    const d = doc();
+    const sel = OE.selected();
+    if (!sel.length) return;
+    const ids = [];
+    sel.forEach((o) => { const c = O.clone(o); c.id = U.uid(); c.x += 20; c.y += 20; if (c.pivot) c.pivot = [c.pivot[0] + 20, c.pivot[1] + 20]; d.objects.push(c); ids.push(c.id); });
+    d.commit('duplicate');
+    OE.setSel(ids);
+  };
+
+  // run fn on each selected object and re-render (commit separately)
+  OE.mutate = (fn) => { OE.selected().forEach((o) => { if (o.w0 == null) { o.w0 = o.w; o.h0 = o.h; } fn(o); O.sync(o); }); PV.viewer.requestRender(); };
+  OE.commit = (label) => { const d = doc(); if (d && OE.selected().length) d.commit(label || 'edit'); };
+
+  // ---------- geometry of handles ----------
+  function handlePoints(o, z) {
+    const m = O.matrix(o);
+    const pts = {};
+    HANDLES.forEach(([id, fx, fy, cur]) => {
+      const [wx, wy] = O.apply(m, o.x + ((fx + 1) / 2) * o.w, o.y + ((fy + 1) / 2) * o.h);
+      pts[id] = { x: wx, y: wy, fx, fy, cur };
+    });
+    const top = O.apply(m, o.x + o.w / 2, o.y);
+    const ctr = O.apply(m, o.x + o.w / 2, o.y + o.h / 2);
+    let dx = top[0] - ctr[0], dy = top[1] - ctr[1];
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    pts.rot = { x: top[0] + (dx * 26) / z, y: top[1] + (dy * 26) / z, cur: ROT_CUR };
+    const pv = O.pivot(o);
+    const pw = O.apply(m, pv[0], pv[1]);
+    pts.pivot = { x: pw[0], y: pw[1], cur: 'move' };
+    return pts;
+  }
+
+  function hitHandle(o, pt, z) {
+    const hp = handlePoints(o, z);
+    const tol = 9 / z;
+    const order = ['pivot', 'rot', 'nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w'];
+    if (o.type === 'text') order.splice(order.indexOf('n'), 1), order.splice(order.indexOf('s'), 1);
+    for (const id of order) if (hp[id] && Math.hypot(pt.x - hp[id].x, pt.y - hp[id].y) <= tol) return { id, p: hp[id] };
+    return null;
+  }
+
+  // ---------- cursors ----------
+  const svgCursor = (body, hot = 12) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${hot} ${hot}, crosshair`;
+  };
+  const dual = (d) => `<g stroke="#fff" stroke-width="4">${d}</g><g stroke="#111" stroke-width="1.8">${d}</g>`;
+  const ROT_CUR = svgCursor(dual('<path d="M18.5 8.5A7.5 7.5 0 1 0 19.5 14"/><path d="M19.5 3.5v5.5h-5.5"/>'));
+  const SKEW_H_CUR = svgCursor(dual('<path d="M3 9h16M15 5l4 4-4 4M21 15H5M9 11l-4 4 4 4"/>'));
+  const SKEW_V_CUR = svgCursor(dual('<path d="M9 21V5M5 9l4-4 4 4M15 3v16M11 15l4 4 4-4"/>'));
+
+  // ---------- group (several selected objects) ----------
+  function groupBox() {
+    const sel = OE.selected();
+    const bs = sel.map(O.aabb);
+    const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y));
+    return { x: x0, y: y0, w: Math.max(...bs.map((b) => b.x + b.w)) - x0, h: Math.max(...bs.map((b) => b.y + b.h)) - y0 };
+  }
+  function groupHandles(z) {
+    const b = groupBox();
+    const pts = {};
+    HANDLES.forEach(([id, fx, fy, cur]) => { pts[id] = { x: b.x + ((fx + 1) / 2) * b.w, y: b.y + ((fy + 1) / 2) * b.h, fx, fy, cur }; });
+    pts.rot = { x: b.x + b.w / 2, y: b.y - 26 / z, cur: ROT_CUR };
+    return { b, pts };
+  }
+  function hitGroupHandle(pt, z) {
+    const { pts } = groupHandles(z);
+    for (const id of ['rot', 'nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w']) if (Math.hypot(pt.x - pts[id].x, pt.y - pts[id].y) <= 9 / z) return { id, p: pts[id] };
+    return null;
+  }
+  const centerOf = (o) => O.apply(O.matrix(o), o.x + o.w / 2, o.y + o.h / 2);
+  const setCenter = (o, wx, wy) => { const c = centerOf(o); o.tx = (o.tx || 0) + wx - c[0]; o.ty = (o.ty || 0) + wy - c[1]; };
+
+  // new box for a resize drag: Shift keeps the proportions, Ctrl moves opposite sides / corners together
+  function calcBox(b, fx, fy, p, e, always) {
+    const sym = !!(e && (e.ctrlKey || e.metaKey)), keep = !!(e && e.shiftKey) || !!always;
+    const mx = b.x + b.w / 2, my = b.y + b.h / 2;
+    let x0 = b.x, x1 = b.x + b.w, y0 = b.y, y1 = b.y + b.h;
+    if (fx !== 0) { if (sym) { const hf = Math.abs(p.x - mx); x0 = mx - hf; x1 = mx + hf; } else if (fx === -1) x0 = p.x; else x1 = p.x; }
+    if (fy !== 0) { if (sym) { const hf = Math.abs(p.y - my); y0 = my - hf; y1 = my + hf; } else if (fy === -1) y0 = p.y; else y1 = p.y; }
+    let nw = x1 - x0, nh = y1 - y0;
+    if (keep && b.w > 0 && b.h > 0) {
+      if (fx !== 0 && fy !== 0) {
+        const k = Math.max(Math.abs(nw) / b.w, Math.abs(nh) / b.h);
+        nw = Math.sign(nw || 1) * b.w * k; nh = Math.sign(nh || 1) * b.h * k;
+        if (sym) { x0 = mx - nw / 2; x1 = mx + nw / 2; y0 = my - nh / 2; y1 = my + nh / 2; }
+        else { if (fx === -1) x0 = x1 - nw; else x1 = x0 + nw; if (fy === -1) y0 = y1 - nh; else y1 = y0 + nh; }
+      } else if (fy === 0) { nh = (b.h * Math.abs(nw)) / b.w; y0 = my - nh / 2; y1 = my + nh / 2; }
+      else { nw = (b.w * Math.abs(nh)) / b.h; x0 = mx - nw / 2; x1 = mx + nw / 2; }
+    }
+    if (Math.abs(x1 - x0) < 4) { if (sym || fx === 0) { x0 = mx - 2; x1 = mx + 2; } else if (fx === -1) x0 = x1 - 4; else x1 = x0 + 4; }
+    if (Math.abs(y1 - y0) < 4) { if (sym || fy === 0) { y0 = my - 2; y1 = my + 2; } else if (fy === -1) y0 = y1 - 4; else y1 = y0 + 4; }
+    return { x0, x1, y0, y1, sym };
+  }
+
+  OE.hover = (pt, e) => {
+    const d = doc();
+    if (OE.selected().length > 1) {
+      const hh = hitGroupHandle(pt, d.zoom);
+      if (!hh) return null;
+      if (e && e.altKey && ['n', 's', 'e', 'w'].includes(hh.id)) return hh.id === 'n' || hh.id === 's' ? SKEW_H_CUR : SKEW_V_CUR;
+      return hh.p.cur;
+    }
+    const o = OE.single();
+    if (!o) return null;
+    const hh = hitHandle(o, pt, d.zoom);
+    if (!hh) return null;
+    if (hh.id === 'rot') return ROT_CUR;
+    if (e && e.altKey && ['n', 's', 'e', 'w'].includes(hh.id)) return hh.id === 'n' || hh.id === 's' ? SKEW_H_CUR : SKEW_V_CUR;
+    return hh.p.cur;
+  };
+
+  // double click: reset the pivot, or jump to the tool that owns the object under the cursor
+  OE.dblClick = (pt) => {
+    const d = doc();
+    const z = d.zoom;
+    const one = OE.single();
+    if (one) {
+      const hh = hitHandle(one, pt, z);
+      if (hh && hh.id === 'pivot') { one.pivot = null; O.sync(one); d.commit('pivot'); PV.viewer.requestRender(); return true; }
+    }
+    for (let i = d.objects.length - 1; i >= 0; i--) {
+      const o = d.objects[i];
+      if (!O.hit(o, pt.x, pt.y, z)) continue;
+      OE.setSel([o.id]);
+      const want = o.type === 'text' || o.type === 'table' ? 'text' : o.type === 'image' ? 'image' : 'draw';
+      if (PV.state.tool !== want) { PV.tools.select(want); PV.bus.emit('objdblclick', o, pt); }
+      else PV.bus.emit('objdblclick', o, pt);
+      return true;
+    }
+    return false;
+  };
+
+  // ---------- pointer ----------
+  // opts.onlyHandles: do not select/move objects, only react to handles of the current selection
+  OE.pointerDown = (pt, e, opts = {}) => {
+    const d = doc();
+    const z = d.zoom;
+    const one = OE.single();
+    if (one) {
+      const hh = hitHandle(one, pt, z);
+      if (hh) {
+        if (one.w0 == null) { one.w0 = one.w; one.h0 = one.h; }
+        const o0 = O.clone(one);
+        const m0 = O.matrix(o0);
+        if (hh.id === 'pivot') OE.drag = { kind: 'pivot', o0, start: pt, p0w: O.apply(m0, ...O.pivot(o0)) };
+        else if (hh.id === 'rot') {
+          const pv = O.apply(m0, ...O.pivot(o0));
+          OE.drag = { kind: 'rotate', o0, pv, a0: Math.atan2(pt.y - pv[1], pt.x - pv[0]) };
+        } else {
+          const hd = HANDLES.find((x) => x[0] === hh.id);
+          OE.drag = { kind: e.altKey && ['n', 's', 'e', 'w'].includes(hh.id) ? 'skew' : 'resize', o0, m0, fx: hd[1], fy: hd[2], start: pt };
+        }
+        return true;
+      }
+    }
+    if (OE.selected().length > 1) {
+      const hh = hitGroupHandle(pt, z);
+      if (hh) {
+        const snaps = OE.selected().map((x) => O.clone(x));
+        const box0 = groupBox();
+        const c = [box0.x + box0.w / 2, box0.y + box0.h / 2];
+        if (hh.id === 'rot') OE.drag = { kind: 'grotate', snaps, c, a0: Math.atan2(pt.y - c[1], pt.x - c[0]) };
+        else OE.drag = { kind: e.altKey && ['n', 's', 'e', 'w'].includes(hh.id) ? 'gskew' : 'gresize', snaps, box0, fx: hh.p.fx, fy: hh.p.fy, start: pt };
+        return true;
+      }
+    }
+    if (opts.onlyHandles) return false;
+    for (let i = d.objects.length - 1; i >= 0; i--) {
+      const o = d.objects[i];
+      if (O.hit(o, pt.x, pt.y, z)) {
+        let ids = d.sel.slice();
+        if (e.shiftKey) ids = ids.includes(o.id) ? ids.filter((x) => x !== o.id) : ids.concat(o.id);
+        else if (!ids.includes(o.id)) ids = [o.id];
+        OE.setSel(ids);
+        let copies = null;
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey) { // Ctrl + drag: duplicate and drag the copy
+          copies = OE.selected().map((x) => { const c = O.clone(x); c.id = U.uid(); return c; });
+          copies.forEach((c) => d.objects.push(c));
+          OE.setSel(copies.map((c) => c.id));
+        }
+        OE.drag = { kind: 'move', start: pt, snaps: OE.selected().map((x) => O.clone(x)), moved: false, copies };
+        return true;
+      }
+    }
+    if (!e.shiftKey) OE.setSel([]);
+    if (opts.noMarquee) return false;
+    OE.drag = { kind: 'marquee', start: pt, cur: pt, add: e.shiftKey, base: d.sel.slice() };
+    return true;
+  };
+
+  OE.pointerMove = (pt, e) => {
+    const dr = OE.drag;
+    if (!dr) return;
+    const d = doc();
+    if (dr.kind === 'move') {
+      let dx = pt.x - dr.start.x, dy = pt.y - dr.start.y;
+      if (e && e.shiftKey) { if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0; } // Shift: straight horizontal / vertical move
+      if (!dr.moved && Math.hypot(dx, dy) * d.zoom < 3) return;
+      dr.moved = true;
+      dr.snaps.forEach((s) => {
+        const o = d.objects.find((q) => q.id === s.id);
+        if (!o) return;
+        o.x = s.x + dx; o.y = s.y + dy;
+        if (s.pivot) o.pivot = [s.pivot[0] + dx, s.pivot[1] + dy];
+      });
+    } else if (dr.kind === 'marquee') {
+      dr.cur = pt;
+    } else if (dr.kind === 'grotate') {
+      let da = Math.atan2(pt.y - dr.c[1], pt.x - dr.c[0]) - dr.a0;
+      if (e.shiftKey) da = U.rad(Math.round(U.deg(da) / 15) * 15);
+      const cs = Math.cos(da), sn = Math.sin(da);
+      dr.snaps.forEach((sn0) => {
+        const o = d.objects.find((q) => q.id === sn0.id);
+        if (!o) return;
+        Object.assign(o, O.clone(sn0));
+        const wc = centerOf(sn0), vx = wc[0] - dr.c[0], vy = wc[1] - dr.c[1];
+        o.rot = Math.round((U.deg(U.rad(sn0.rot || 0) + da)) * 10) / 10;
+        O.sync(o);
+        setCenter(o, dr.c[0] + vx * cs - vy * sn, dr.c[1] + vx * sn + vy * cs);
+      });
+    } else if (dr.kind === 'gresize') {
+      const b = dr.box0;
+      const nb = calcBox(b, dr.fx, dr.fy, pt, e, false);
+      const nx = Math.min(nb.x0, nb.x1), ny = Math.min(nb.y0, nb.y1), fw = Math.abs(nb.x1 - nb.x0), fh = Math.abs(nb.y1 - nb.y0);
+      const sx = fw / (b.w || 1), sy = fh / (b.h || 1);
+      dr.snaps.forEach((sn0) => {
+        const o = d.objects.find((q) => q.id === sn0.id);
+        if (!o) return;
+        Object.assign(o, O.clone(sn0));
+        const wc = centerOf(sn0);
+        const r = U.rad(sn0.rot || 0), cr = Math.cos(r), sr = Math.sin(r);
+        const kw = Math.hypot(sx * cr, sy * sr), kh = Math.hypot(sx * sr, sy * cr);
+        const lcx = sn0.x + sn0.w / 2, lcy = sn0.y + sn0.h / 2;
+        O.scaleGeom(o, kw, kh);
+        o.w = sn0.w * kw; o.h = sn0.h * kh;
+        o.x = lcx - o.w / 2; o.y = lcy - o.h / 2;
+        if (o.type === 'text') o.size = sn0.size * Math.sqrt(kw * kh);
+        o.pivot = null;
+        O.sync(o);
+        setCenter(o, nx + (wc[0] - b.x) * sx, ny + (wc[1] - b.y) * sy);
+      });
+    } else if (dr.kind === 'gskew') {
+      const b = dr.box0, ctrl = e.ctrlKey || e.metaKey;
+      const horiz = dr.fy !== 0;
+      const gc = [b.x + b.w / 2, b.y + b.h / 2];
+      const anchor = ctrl ? [dr.fx === 0 ? gc[0] : dr.fx === 1 ? b.x : b.x + b.w, dr.fy === 0 ? gc[1] : dr.fy === 1 ? b.y : b.y + b.h] : gc;
+      const dAng = horiz
+        ? U.deg(Math.atan((pt.x - dr.start.x) / Math.max(10, Math.abs(dr.start.y - gc[1])))) * Math.sign(dr.fy)
+        : U.deg(Math.atan((pt.y - dr.start.y) / Math.max(10, Math.abs(dr.start.x - gc[0])))) * Math.sign(dr.fx);
+      const tn = Math.tan(U.rad(U.clamp(dAng, -70, 70)));
+      dr.snaps.forEach((sn0) => {
+        const o = d.objects.find((q) => q.id === sn0.id);
+        if (!o) return;
+        Object.assign(o, O.clone(sn0));
+        const wc = centerOf(sn0);
+        if (horiz) o.skx = U.clamp((sn0.skx || 0) + U.clamp(dAng, -70, 70), -75, 75); else o.sky = U.clamp((sn0.sky || 0) + U.clamp(dAng, -70, 70), -75, 75);
+        O.sync(o);
+        setCenter(o, horiz ? wc[0] + tn * (wc[1] - anchor[1]) : wc[0], horiz ? wc[1] : wc[1] + tn * (wc[0] - anchor[0]));
+      });
+    } else {
+      const o = d.objects.find((q) => q.id === dr.o0.id);
+      if (!o) return;
+      if (dr.kind === 'rotate') {
+        let ang = U.deg(Math.atan2(pt.y - dr.pv[1], pt.x - dr.pv[0]) - dr.a0) + (dr.o0.rot || 0);
+        if (e.shiftKey) ang = Math.round(ang / 15) * 15;
+        o.rot = Math.round(ang * 10) / 10;
+        // keep the pivot fixed in the image while rotating
+      } else if (dr.kind === 'pivot') {
+        let tp = pt;
+        if (e && e.shiftKey && dr.p0w) { // Shift: the pivot moves in a straight horizontal / vertical line
+          const ddx = pt.x - dr.start.x, ddy = pt.y - dr.start.y;
+          tp = Math.abs(ddx) >= Math.abs(ddy) ? { x: dr.p0w[0] + ddx, y: dr.p0w[1] } : { x: dr.p0w[0], y: dr.p0w[1] + ddy };
+        }
+        const [lx, ly] = O.apply(O.invert(O.matrix(dr.o0)), tp.x, tp.y);
+        const p0 = O.pivot(dr.o0);
+        const L = O.linear(dr.o0);
+        const dp = [p0[0] - lx, p0[1] - ly];
+        o.pivot = [lx, ly];
+        o.tx = (dr.o0.tx || 0) + dp[0] - (L[0] * dp[0] + L[2] * dp[1]);
+        o.ty = (dr.o0.ty || 0) + dp[1] - (L[1] * dp[0] + L[3] * dp[1]);
+      } else if (dr.kind === 'skew') {
+        const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
+        const [sx, sy] = O.apply(O.invert(dr.m0), dr.start.x, dr.start.y);
+        const c = [dr.o0.x + dr.o0.w / 2, dr.o0.y + dr.o0.h / 2];
+        if (dr.fy !== 0) o.skx = U.clamp((dr.o0.skx || 0) + U.deg(Math.atan((lx - sx) / Math.max(10, Math.abs(sy - c[1])))) * Math.sign(dr.fy), -75, 75);
+        else o.sky = U.clamp((dr.o0.sky || 0) + U.deg(Math.atan((ly - sy) / Math.max(10, Math.abs(sx - c[0])))) * Math.sign(dr.fx), -75, 75);
+        if (e.ctrlKey || e.metaKey) {
+          // Ctrl: only the dragged side moves, the opposite side stays where it was
+          const opp = dr.fy !== 0 ? [c[0], c[1] - dr.fy * dr.o0.h / 2] : [c[0] - dr.fx * dr.o0.w / 2, c[1]];
+          const w0 = O.apply(dr.m0, opp[0], opp[1]);
+          const w1 = O.apply(O.matrix(o), opp[0], opp[1]);
+          o.tx = (o.tx || 0) + w0[0] - w1[0]; o.ty = (o.ty || 0) + w0[1] - w1[1];
+        }
+      } else if (dr.kind === 'resize') resizeTo(o, dr, pt, e);
+    }
+    PV.viewer.requestRender();
+  };
+
+  function resizeTo(o, dr, pt, e) {
+    const o0 = dr.o0;
+    const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
+    const always = o0.type === 'emoji' || o0.type === 'badge' || o0.type === 'mouse';
+    const { x0, x1, y0, y1, sym } = calcBox({ x: o0.x, y: o0.y, w: o0.w, h: o0.h }, dr.fx, dr.fy, { x: lx, y: ly }, e, always && dr.fx !== 0 && dr.fy !== 0);
+    const nx = Math.min(x0, x1), ny = Math.min(y0, y1);
+    const fw = Math.abs(x1 - x0), fh = Math.abs(y1 - y0);
+    const sx = fw / (o0.w || 1), sy = fh / (o0.h || 1);
+    // restore geometry from the original, then scale
+    Object.assign(o, O.clone(o0));
+    O.scaleGeom(o, sx, sy);
+    o.x = nx; o.y = ny; o.w = fw; o.h = fh;
+    if (o.type === 'text') o.size = o0.size;
+    o.pivot = null;
+    O.sync(o);
+    // keep the opposite anchor fixed in the image
+    const ax = dr.fx === 0 || sym ? o0.x + o0.w / 2 : dr.fx === -1 ? o0.x + o0.w : o0.x;
+    const ay = dr.fy === 0 || sym ? o0.y + o0.h / 2 : dr.fy === -1 ? o0.y + o0.h : o0.y;
+    const world0 = O.apply(dr.m0, ax, ay);
+    const na = [nx + (dr.fx === 0 || sym ? fw / 2 : dr.fx === -1 ? fw : 0), ny + (dr.fy === 0 || sym ? fh / 2 : dr.fy === -1 ? fh : 0)];
+    o.tx = 0; o.ty = 0;
+    const w1 = O.apply(O.matrix(o), na[0], na[1]);
+    o.tx = world0[0] - w1[0]; o.ty = world0[1] - w1[1];
+  }
+
+  OE.pointerUp = () => {
+    const dr = OE.drag;
+    OE.drag = null;
+    if (!dr) return;
+    const d = doc();
+    if (dr.kind === 'marquee') {
+      const x0 = Math.min(dr.start.x, dr.cur.x), y0 = Math.min(dr.start.y, dr.cur.y);
+      const x1 = Math.max(dr.start.x, dr.cur.x), y1 = Math.max(dr.start.y, dr.cur.y);
+      if ((x1 - x0) * d.zoom < 4 && (y1 - y0) * d.zoom < 4) return;
+      const ids = d.objects.filter((o) => {
+        const b = O.aabb(o);
+        return b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0;
+      }).map((o) => o.id);
+      OE.setSel(dr.add ? [...new Set(dr.base.concat(ids))] : ids);
+      return;
+    }
+    if (dr.kind === 'move' && !dr.moved) {
+      if (dr.copies) { const ids = dr.copies.map((c) => c.id); d.objects = d.objects.filter((q) => !ids.includes(q.id)); OE.setSel([]); }
+      return;
+    }
+    d.commit(dr.kind);
+    PV.bus.emit('selchanged'); // refresh numeric fields
+    lastKey = '';
+    PV.bus.emit('objupdated');
+  };
+
+  // ---------- overlay ----------
+  OE.drawOverlay = (ctx, d, z) => {
+    const sel = OE.selected();
+    const px = 1 / z;
+    ctx.save();
+    ctx.lineWidth = px;
+    sel.forEach((o) => {
+      const c = O.corners(o);
+      ctx.strokeStyle = '#2f7df6';
+      ctx.setLineDash([5 * px, 3 * px]);
+      ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke();
+      ctx.setLineDash([]);
+    });
+    if (sel.length === 1) {
+      const o = sel[0];
+      const hp = handlePoints(o, z);
+      const s = 8 * px;
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2f7df6';
+      HANDLES.forEach(([id]) => {
+        if (o.type === 'text' && (id === 'n' || id === 's')) return;
+        const p = hp[id];
+        ctx.beginPath(); ctx.rect(p.x - s / 2, p.y - s / 2, s, s); ctx.fill(); ctx.stroke();
+      });
+      const top = hp.n;
+      ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(hp.rot.x, hp.rot.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(hp.rot.x, hp.rot.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // pivot
+      ctx.strokeStyle = '#ff9f1a'; ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(hp.pivot.x, hp.pivot.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(hp.pivot.x - 8 * px, hp.pivot.y); ctx.lineTo(hp.pivot.x + 8 * px, hp.pivot.y);
+      ctx.moveTo(hp.pivot.x, hp.pivot.y - 8 * px); ctx.lineTo(hp.pivot.x, hp.pivot.y + 8 * px); ctx.stroke();
+    }
+    if (sel.length > 1) {
+      const { b, pts } = groupHandles(z);
+      const s2 = 8 * px;
+      ctx.strokeStyle = '#2f7df6'; ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.stroke();
+      HANDLES.forEach(([id]) => { const p = pts[id]; ctx.beginPath(); ctx.rect(p.x - s2 / 2, p.y - s2 / 2, s2, s2); ctx.fill(); ctx.stroke(); });
+      ctx.beginPath(); ctx.moveTo(pts.n.x, pts.n.y); ctx.lineTo(pts.rot.x, pts.rot.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(pts.rot.x, pts.rot.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    const dr = OE.drag;
+    if (dr && dr.kind === 'marquee') {
+      ctx.fillStyle = 'rgba(47,125,246,0.15)'; ctx.strokeStyle = '#2f7df6';
+      const x = Math.min(dr.start.x, dr.cur.x), y = Math.min(dr.start.y, dr.cur.y);
+      ctx.fillRect(x, y, Math.abs(dr.cur.x - dr.start.x), Math.abs(dr.cur.y - dr.start.y));
+      ctx.strokeRect(x, y, Math.abs(dr.cur.x - dr.start.x), Math.abs(dr.cur.y - dr.start.y));
+    }
+    ctx.restore();
+  };
+
+  // ---------- panels shared by draw / text / image tools ----------
+  const ui = () => PV.ui;
+
+  // fill/stroke/etc. Edits selected objects and the default style for new ones.
+  OE.stylePanel = (opts = {}) => {
+    const st = PV.state.style;
+    const o = OE.single() || OE.selected()[0] || null;
+    const src = o || st;
+    const set = (k, v, live) => {
+      const sl = OE.selected();
+      if (k === 'stroke' && sl.length && sl.every((q) => q.type === 'badge')) PV.state.badgeStroke = v; else st[k] = v;
+      OE.mutate((q) => { q[k] = v; });
+      if (!live) OE.commit('style');
+    };
+    const wrap = h('div');
+    if (!opts.noFill) {
+      wrap.appendChild(ui().row(
+        ui().check({ label: t('fill'), value: src.fillOn, onChange: (v) => set('fillOn', v) }).el,
+        ui().color({ value: src.fill, onInput: (v) => { set('fill', v, true); PV.bus.emit('colorschanged'); }, onChange: () => OE.commit('style') }).el));
+    }
+    wrap.appendChild(ui().row(
+      ui().check({ label: t('stroke'), value: src.strokeOn, onChange: (v) => set('strokeOn', v) }).el,
+      ui().color({ value: src.stroke, onInput: (v) => { set('stroke', v, true); PV.bus.emit('colorschanged'); }, onChange: () => OE.commit('style') }).el));
+    wrap.appendChild(ui().slider({ label: t('stroke_width'), min: 0, max: 60, value: src.sw, onInput: (v) => set('sw', v, true), onChange: () => OE.commit('style') }).el);
+    if (!opts.noDash) {
+      wrap.appendChild(ui().select({
+        label: t('line_style'), value: src.dash, onChange: (v) => set('dash', v),
+        options: [{ v: 'solid', l: t('solid') }, { v: 'dash', l: t('dashed') }, { v: 'dot', l: t('dotted') }],
+      }).el);
+    }
+    wrap.appendChild(ui().slider({ label: t('opacity'), min: 5, max: 100, value: Math.round(src.opacity * 100), unit: '%', onInput: (v) => set('opacity', v / 100, true), onChange: () => OE.commit('style') }).el);
+    wrap.appendChild(ui().check({ label: t('shadow'), value: src.shadow, onChange: (v) => set('shadow', v) }).el);
+    wrap.appendChild(ui().slider({ label: t('shadow_blur'), min: 0, max: 60, value: src.shBlur, onInput: (v) => set('shBlur', v, true), onChange: () => OE.commit('style') }).el);
+    wrap.appendChild(ui().slider({ label: t('shadow_x'), min: -40, max: 40, value: src.shDx, onInput: (v) => set('shDx', v, true), onChange: () => OE.commit('style') }).el);
+    wrap.appendChild(ui().slider({ label: t('shadow_y'), min: -40, max: 40, value: src.shDy, onInput: (v) => set('shDy', v, true), onChange: () => OE.commit('style') }).el);
+    wrap.appendChild(ui().slider({ label: t('blur'), min: 0, max: 30, value: src.blur, onInput: (v) => set('blur', v, true), onChange: () => OE.commit('style') }).el);
+    return ui().section(t('appearance'), wrap);
+  };
+
+  OE.transformPanel = () => {
+    const o = OE.single();
+    if (!o) return OE.selected().length > 1 ? ui().section(t('transform'), h('div', { class: 'hint' }, t('group_hint'))) : h('div');
+    const wrap = h('div');
+    const w = ui().num({ label: t('width'), value: Math.round(o.w), min: 1, onChange: (v) => { OE.mutate((q) => { q.w = Math.max(1, v); }); OE.commit('size'); } });
+    const hh = ui().num({ label: t('height'), value: Math.round(o.h), min: 1, onChange: (v) => { OE.mutate((q) => { q.h = Math.max(1, v); }); OE.commit('size'); } });
+    wrap.appendChild(ui().row(w.el, o.type === 'text' || o.type === 'table' ? null : hh.el));
+    const rot = ui().slider({ label: t('rotation'), min: -180, max: 180, value: Math.round(o.rot || 0), unit: '°', onInput: (v) => OE.mutate((q) => { q.rot = v; }), onChange: () => OE.commit('rotate') });
+    const sx = ui().slider({ label: t('skew_x'), min: -70, max: 70, value: Math.round(o.skx || 0), unit: '°', onInput: (v) => OE.mutate((q) => { q.skx = v; }), onChange: () => OE.commit('skew') });
+    const sy = ui().slider({ label: t('skew_y'), min: -70, max: 70, value: Math.round(o.sky || 0), unit: '°', onInput: (v) => OE.mutate((q) => { q.sky = v; }), onChange: () => OE.commit('skew') });
+    wrap.appendChild(rot.el); wrap.appendChild(sx.el); wrap.appendChild(sy.el);
+    wrap.appendChild(ui().row(
+      ui().btn({ label: t('reset_pivot'), icon: 'refresh', cls: 'compact tight', onClick: () => { OE.mutate((q) => { q.pivot = null; }); OE.commit('pivot'); } }),
+      ui().btn({ label: t('reset_transform'), icon: 'undo', cls: 'compact tight', onClick: () => { OE.mutate((q) => { if (q.type !== 'text' && q.type !== 'table' && q.w0 && q.h0 && (q.w0 !== q.w || q.h0 !== q.h)) { O.scaleGeom(q, q.w0 / (q.w || 1), q.h0 / (q.h || 1)); q.w = q.w0; q.h = q.h0; } q.rot = 0; q.skx = 0; q.sky = 0; q.pivot = null; q.tx = 0; q.ty = 0; }); OE.commit('transform'); PV.bus.emit('selchanged'); lastKey = ''; } })));
+    wrap.appendChild(h('div', { class: 'hint' }, t('transform_hint')));
+    return ui().section(t('transform'), wrap);
+  };
+
+  const mergeBlock = (sel) => {
+    const ok = sel.length >= 2;
+    const mb = (op, icon) => ui().btn({ icon, title: t('merge_' + op) + ' — ' + t('merge_' + op + '_tip'), cls: 'icononly' + (ok ? '' : ' disabled'), onClick: () => ok && PV.merge(op) });
+    return h('div', null,
+      h('div', { class: 'ptitle sub' }, t('merge_shapes')),
+      h('div', { class: 'btnrow' }, mb('union', 'mergeunion'), mb('intersect', 'mergeintersect'), mb('exclude', 'mergeexclude'), mb('fragment', 'mergefragment'), mb('subtract', 'mergesubtract')),
+      ok ? null : h('div', { class: 'hint' }, t('merge_need_two')));
+  };
+
+  // ---------- repeat: copies in a row / column / around the pivot ----------
+  const rep = { hc: 3, hs: 20, vc: 3, vs: 20, rc: 6, ra: 60, keep: false };
+  OE.repeat = (kind) => {
+    const d = doc();
+    const sel = OE.selected();
+    if (!sel.length) return;
+    const ids = [];
+    sel.forEach((o0) => {
+      const bb = O.aabb(o0);
+      const n = Math.max(1, Math.round(kind === 'h' ? rep.hc : kind === 'v' ? rep.vc : rep.rc));
+      for (let i = 1; i <= n; i++) {
+        const c = O.clone(o0); c.id = U.uid();
+        if (kind === 'h' || kind === 'v') {
+          const dx = kind === 'h' ? i * (bb.w + rep.hs) : 0, dy = kind === 'v' ? i * (bb.h + rep.vs) : 0;
+          c.x += dx; c.y += dy; if (c.pivot) c.pivot = [c.pivot[0] + dx, c.pivot[1] + dy];
+          O.sync(c);
+        } else {
+          const a = U.rad(rep.ra * i);
+          if (rep.keep) {
+            const P = O.apply(O.matrix(o0), ...O.pivot(o0)), C = centerOf(o0);
+            const vx = C[0] - P[0], vy = C[1] - P[1];
+            setCenter(c, P[0] + vx * Math.cos(a) - vy * Math.sin(a), P[1] + vx * Math.sin(a) + vy * Math.cos(a));
+          } else { c.rot = Math.round((((c.rot || 0) + rep.ra * i) % 360) * 10) / 10; O.sync(c); }
+        }
+        d.objects.push(c); ids.push(c.id);
+      }
+    });
+    d.commit('repeat');
+    OE.setSel(ids.concat(sel.map((o) => o.id)));
+  };
+  const withTip = (el, key) => { el.title = t(key); return el; };
+  const repeatBlock = () => {
+    const apply = (k) => ui().btn({ label: t('repeat_apply'), icon: 'copy', onClick: () => OE.repeat(k) });
+    return h('div', null,
+      h('div', { class: 'ptitle sub' }, t('repeat')),
+      h('div', { class: 'ptitle sub2' }, t('repeat_h')),
+      h('div', { class: 'repeatrow' }, ui().calc({ label: t('repeat_count'), value: rep.hc, min: 1, max: 500, onChange: (v) => { rep.hc = v; } }).el, withTip(ui().calc({ label: t('repeat_gap'), value: rep.hs, onChange: (v) => { rep.hs = v; } }).el, 'repeat_gap_tip'), apply('h')),
+      h('div', { class: 'ptitle sub2' }, t('repeat_v')),
+      h('div', { class: 'repeatrow' }, ui().calc({ label: t('repeat_count'), value: rep.vc, min: 1, max: 500, onChange: (v) => { rep.vc = v; } }).el, withTip(ui().calc({ label: t('repeat_gap'), value: rep.vs, onChange: (v) => { rep.vs = v; } }).el, 'repeat_gap_tip'), apply('v')),
+      h('div', { class: 'ptitle sub2' }, t('repeat_rotate')),
+      ui().check({ label: t('repeat_rot'), value: !rep.keep, onChange: (v) => { rep.keep = !v; } }).el,
+      h('div', { class: 'repeatrow' }, ui().calc({ label: t('repeat_count'), value: rep.rc, min: 1, max: 500, onChange: (v) => { rep.rc = v; } }).el, withTip(ui().calc({ label: t('repeat_angle'), value: rep.ra, onChange: (v) => { rep.ra = v; } }).el, 'repeat_angle_tip'), apply('r')),
+      h('div', { class: 'hint' }, t('repeat_hint')));
+  };
+
+  OE.arrangePanel = (opts = {}) => {
+    const d = doc();
+    const sel = OE.selected();
+    if (!sel.length) return h('div');
+    const reorder = (fn) => { fn(); d.commit('arrange'); PV.viewer.requestRender(); };
+    const idxOf = (o) => d.objects.indexOf(o);
+    const front = () => reorder(() => { const s = sel.slice().sort((a, b) => idxOf(a) - idxOf(b)); d.objects = d.objects.filter((o) => !sel.includes(o)).concat(s); });
+    const back = () => reorder(() => { const s = sel.slice().sort((a, b) => idxOf(a) - idxOf(b)); d.objects = s.concat(d.objects.filter((o) => !sel.includes(o))); });
+    const fwd = () => reorder(() => { const a = d.objects; for (let i = a.length - 2; i >= 0; i--) if (sel.includes(a[i]) && !sel.includes(a[i + 1])) [a[i], a[i + 1]] = [a[i + 1], a[i]]; });
+    const bwd = () => reorder(() => { const a = d.objects; for (let i = 1; i < a.length; i++) if (sel.includes(a[i]) && !sel.includes(a[i - 1])) [a[i], a[i - 1]] = [a[i - 1], a[i]]; });
+
+    const boxes = () => sel.map((o) => ({ o, b: O.aabb(o) }));
+    const moveBy = (o, dx, dy) => { o.x += dx; o.y += dy; if (o.pivot) o.pivot = [o.pivot[0] + dx, o.pivot[1] + dy]; };
+    const align = (kind) => reorder(() => {
+      const bs = boxes();
+      let ref;
+      if (bs.length === 1) ref = { x: 0, y: 0, w: d.w, h: d.h };
+      else {
+        const x0 = Math.min(...bs.map((q) => q.b.x)), y0 = Math.min(...bs.map((q) => q.b.y));
+        ref = { x: x0, y: y0, w: Math.max(...bs.map((q) => q.b.x + q.b.w)) - x0, h: Math.max(...bs.map((q) => q.b.y + q.b.h)) - y0 };
+      }
+      bs.forEach(({ o, b }) => {
+        if (kind === 'l') moveBy(o, ref.x - b.x, 0);
+        if (kind === 'c') moveBy(o, ref.x + ref.w / 2 - (b.x + b.w / 2), 0);
+        if (kind === 'r') moveBy(o, ref.x + ref.w - (b.x + b.w), 0);
+        if (kind === 't') moveBy(o, 0, ref.y - b.y);
+        if (kind === 'm') moveBy(o, 0, ref.y + ref.h / 2 - (b.y + b.h / 2));
+        if (kind === 'b') moveBy(o, 0, ref.y + ref.h - (b.y + b.h));
+      });
+    });
+    const distribute = (horiz) => reorder(() => {
+      const bs = boxes().sort((a, b) => (horiz ? a.b.x - b.b.x : a.b.y - b.b.y));
+      if (bs.length < 3) return;
+      const first = bs[0].b, last = bs[bs.length - 1].b;
+      const total = bs.reduce((a, q) => a + (horiz ? q.b.w : q.b.h), 0);
+      const span = horiz ? last.x + last.w - first.x : last.y + last.h - first.y;
+      const gap = (span - total) / (bs.length - 1);
+      let pos = horiz ? first.x : first.y;
+      bs.forEach(({ o, b }) => {
+        if (horiz) moveBy(o, pos - b.x, 0); else moveBy(o, 0, pos - b.y);
+        pos += (horiz ? b.w : b.h) + gap;
+      });
+    });
+    const ib = (icon, title, fn) => ui().btn({ icon, title, onClick: fn, cls: 'icononly' });
+    return ui().section(t('arrange'),
+      h('div', { class: 'btnrow' }, ib('front', t('bring_front'), front), ib('moveup', t('bring_forward'), fwd), ib('movedown', t('send_backward'), bwd), ib('back2', t('send_back'), back)),
+      h('div', { class: 'ptitle sub' }, t('align')),
+      h('div', { class: 'btnrow' }, ib('alignL', t('align_left'), () => align('l')), ib('alignCx', t('align_center'), () => align('c')), ib('alignR', t('align_right'), () => align('r')),
+        ib('alignT', t('align_top'), () => align('t')), ib('alignM', t('align_middle'), () => align('m')), ib('alignB', t('align_bottom'), () => align('b'))),
+      h('div', { class: 'ptitle sub' }, t('distribute')),
+      h('div', { class: 'btnrow' }, ib('distH', t('distribute_h'), () => distribute(true)), ib('distV', t('distribute_v'), () => distribute(false))),
+      opts.merge || sel.length > 1 ? mergeBlock(sel) : null,
+      repeatBlock());
+  };
+
+  PV.oe = OE;
+})();

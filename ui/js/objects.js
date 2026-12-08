@@ -1,0 +1,581 @@
+// Vector objects drawn on top of the image: shapes, arrows, pen paths, text, emoji, badges, images
+(function () {
+  const U = PV.util;
+  const O = {};
+  const mctx = U.makeCanvas(4, 4).getContext('2d');
+  const RTL_RE = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+
+  O.FONTS = ['Segoe UI', 'Tahoma', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Calibri', 'Courier New', 'Impact',
+    'Comic Sans MS', 'Traditional Arabic', 'Simplified Arabic', 'Arabic Typesetting'];
+
+  O.styleDefaults = () => ({
+    fill: '#2f7df6', stroke: '#ffffff', sw: 3, fillOn: true, strokeOn: true, dash: 'solid', opacity: 1,
+    shadow: false, shBlur: 8, shDx: 3, shDy: 3, shColor: '#000000', blur: 0,
+    gradient: false, g2: '#ff5a5f', gAngle: 0, gType: 'linear', gstops: null,
+  });
+
+  // ---------- matrix helpers: [a b c d e f], x' = a x + c y + e ----------
+  const mul = (m, n) => [
+    m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+    m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+    m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+  ];
+  O.apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  O.invert = (m) => {
+    const det = m[0] * m[3] - m[1] * m[2] || 1e-9;
+    const a = m[3] / det, b = -m[1] / det, c = -m[2] / det, d = m[0] / det;
+    return [a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])];
+  };
+
+  O.pivot = (o) => (o.pivot ? o.pivot : [o.x + o.w / 2, o.y + o.h / 2]);
+  O.linear = (o) => {
+    const r = U.rad(o.rot || 0);
+    const R = [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0];
+    const K = [1, Math.tan(U.rad(o.sky || 0)), Math.tan(U.rad(o.skx || 0)), 1, 0, 0];
+    return mul(R, K);
+  };
+  O.matrix = (o) => {
+    const L = O.linear(o);
+    const [px, py] = O.pivot(o);
+    return [L[0], L[1], L[2], L[3],
+      (o.tx || 0) + px - (L[0] * px + L[2] * py),
+      (o.ty || 0) + py - (L[1] * px + L[3] * py)];
+  };
+  O.corners = (o) => {
+    const m = O.matrix(o);
+    return [[o.x, o.y], [o.x + o.w, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]].map((p) => O.apply(m, p[0], p[1]));
+  };
+  O.aabb = (o) => {
+    const c = O.corners(o);
+    const xs = c.map((p) => p[0]), ys = c.map((p) => p[1]);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  };
+
+  // ---------- creation ----------
+  O.make = (type, props) => Object.assign({
+    id: U.uid(), type, x: 0, y: 0, w: 10, h: 10, rot: 0, skx: 0, sky: 0, tx: 0, ty: 0, pivot: null,
+  }, O.styleDefaults(), JSON.parse(JSON.stringify(TYPE_DEFAULTS[type] || {})), props || {});
+
+  const TYPE_DEFAULTS = {
+    rect: { radius: 0 },
+    compound: { rings: [] },
+    ellipse: { hole: 0, s1: 0, s2: 360 },
+    polygon: { sides: 5, star: false, inner: 0.45 },
+    arc: { a1: 200, a2: 340, mode: 'open' },
+    line: { pts: [[0, 0], [10, 10]], fillOn: false },
+    arrow: { pts: [[0, 0], [10, 10]], head: 'single', fillOn: false },
+    pen: { anchors: [], closed: false },
+    free: { pts: [], fillOn: false },
+    text: {
+      text: '', font: 'Segoe UI', size: 32, bold: false, italic: false, underline: false, align: 'start', dir: 'auto',
+      lh: 1.3, pad: 6, bgOn: false, bg: '#000000', fill: '#ffffff', strokeOn: false, stroke: '#000000', sw: 2,
+    },
+    table: {
+      rows: 3, cols: 3, cells: [['', '', ''], ['', '', ''], ['', '', '']], font: 'Segoe UI', size: 22, lh: 1.3, pad: 8,
+      fill: '#ffffff', stroke: '#ffffff', sw: 2, strokeOn: true, fillOn: true, bg: '#1c2230', hbg: '#2f7df6', header: true,
+      dir: 'auto', align: 'start', bold: false, italic: false,
+    },
+    emoji: { ch: '😀' },
+    badge: { n: 1, fill: '#e5484d', stroke: '#ffffff', sw: 2 },
+    mouse: { click: 'left', fill: '#ffd43b', stroke: '#e5484d', sw: 3 },
+    image: { img: null, radius: 0, strokeOn: false, shadow: false },
+  };
+
+  O.clone = (o) => {
+    const { img, ...rest } = o;
+    const c = JSON.parse(JSON.stringify(rest));
+    if (img !== undefined) c.img = img;
+    return c;
+  };
+  O.cloneAll = (list) => list.map(O.clone);
+
+  // ---------- text layout ----------
+  O.textDir = (o) => (o.dir === 'rtl' || (o.dir !== 'ltr' && RTL_RE.test(o.text || '')) ? 'rtl' : 'ltr');
+  O.fontStr = (o) => `${o.italic ? 'italic ' : ''}${o.bold ? 'bold ' : ''}${o.size}px "${o.font}", "Segoe UI", Tahoma, Arial, sans-serif`;
+
+  O.layoutText = (o, ctx) => {
+    ctx = ctx || mctx;
+    ctx.save();
+    ctx.font = O.fontStr(o);
+    const maxW = Math.max(10, o.w - 2 * o.pad);
+    const lines = [];
+    const paras = String(o.text || '').split('\n');
+    for (const para of paras) {
+      if (para === '') { lines.push({ text: '', w: 0 }); continue; }
+      const words = para.split(' ');
+      let cur = '';
+      const pushLine = (s) => lines.push({ text: s, w: ctx.measureText(s).width });
+      for (const wd of words) {
+        const test = cur ? cur + ' ' + wd : wd;
+        if (ctx.measureText(test).width <= maxW || !cur) {
+          if (!cur && ctx.measureText(wd).width > maxW) {
+            // very long word: break by characters
+            let piece = '';
+            for (const ch of wd) {
+              if (ctx.measureText(piece + ch).width > maxW && piece) { pushLine(piece); piece = ch; } else piece += ch;
+            }
+            cur = piece;
+          } else cur = test;
+        } else { pushLine(cur); cur = wd; }
+      }
+      pushLine(cur);
+    }
+    ctx.restore();
+    const lh = o.size * o.lh;
+    o.h = Math.max(lh, lines.length * lh) + 2 * o.pad;
+    return { lines, lh };
+  };
+
+  // ---------- drawing ----------
+  function dashFor(o) {
+    if (o.dash === 'dash') return [o.sw * 3, o.sw * 2];
+    if (o.dash === 'dot') return [0.1, o.sw * 2];
+    return [];
+  }
+
+  const hex2rgb = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = m ? parseInt(m[1], 16) : 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const rgba = (c, a) => { const [r, g, b] = hex2rgb(c); return `rgba(${r},${g},${b},${a})`; };
+  O.rgba = rgba;
+  // stops of a gradient: [{p, c, a, m}] (position 0..1, colour, opacity, midpoint to the next stop)
+  O.gradStops = (o) => {
+    if (o.gstops && o.gstops.length >= 2) return o.gstops.slice().sort((x, y) => x.p - y.p);
+    return [{ p: 0, c: o.fill, a: 1, m: 0.5 }, { p: 1, c: o.g2, a: 1, m: 0.5 }];
+  };
+  // adds every stop to a canvas gradient, expanding midpoints into a few helper stops
+  O.addStops = (g, stops) => {
+    const lerp = (a, b, k) => a + (b - a) * k;
+    stops.forEach((s, i) => {
+      g.addColorStop(U.clamp(s.p, 0, 1), rgba(s.c, s.a));
+      const n = stops[i + 1];
+      if (!n) return;
+      const m = U.clamp(s.m == null ? 0.5 : s.m, 0.05, 0.95);
+      if (Math.abs(m - 0.5) < 0.001) return;
+      const pw = Math.log(0.5) / Math.log(m);
+      const c1 = hex2rgb(s.c), c2 = hex2rgb(n.c);
+      for (let k = 1; k < 8; k++) {
+        const x = k / 8, y = Math.pow(x, pw);
+        g.addColorStop(U.clamp(lerp(s.p, n.p, x), 0, 1), `rgba(${Math.round(lerp(c1[0], c2[0], y))},${Math.round(lerp(c1[1], c2[1], y))},${Math.round(lerp(c1[2], c2[2], y))},${lerp(s.a, n.a, y)})`);
+      }
+    });
+  };
+  O.makeGradient = (ctx, o) => {
+    const a = U.rad(o.gAngle || 0), cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+    let g;
+    if (o.gType === 'radial') g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(o.w, o.h) / 2 || 1);
+    else {
+      const len = (Math.abs(o.w * Math.cos(a)) + Math.abs(o.h * Math.sin(a))) / 2 || 1;
+      g = ctx.createLinearGradient(cx - Math.cos(a) * len, cy - Math.sin(a) * len, cx + Math.cos(a) * len, cy + Math.sin(a) * len);
+    }
+    O.addStops(g, O.gradStops(o));
+    return g;
+  };
+
+  function paintStyle(ctx, o) {
+    let fs = o.fill;
+    if (o.gradient) fs = O.makeGradient(ctx, o);
+    ctx.fillStyle = fs;
+    ctx.strokeStyle = o.stroke;
+    ctx.lineWidth = o.sw;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = o.dash === 'dot' ? 'round' : 'butt';
+    ctx.setLineDash(dashFor(o));
+  }
+
+  function finish(ctx, o, fillable = true) {
+    if (fillable && o.fillOn) ctx.fill();
+    if (o.strokeOn && o.sw > 0) ctx.stroke();
+  }
+
+  function polyPoints(o) {
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2, rx = o.w / 2, ry = o.h / 2;
+    const pts = [];
+    const n = Math.max(3, o.sides | 0);
+    const total = o.star ? n * 2 : n;
+    for (let i = 0; i < total; i++) {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / total;
+      const k = o.star && i % 2 === 1 ? o.inner : 1;
+      pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
+    }
+    return pts;
+  }
+
+  function penPath(ctx, o) {
+    const a = o.anchors;
+    if (!a.length) return;
+    ctx.moveTo(o.x + a[0].x, o.y + a[0].y);
+    const seg = (p, q) => ctx.bezierCurveTo(
+      o.x + p.x + p.o[0], o.y + p.y + p.o[1], o.x + q.x + q.i[0], o.y + q.y + q.i[1], o.x + q.x, o.y + q.y);
+    for (let i = 0; i < a.length - 1; i++) seg(a[i], a[i + 1]);
+    if (o.closed && a.length > 1) { seg(a[a.length - 1], a[0]); ctx.closePath(); }
+  }
+
+  function freePath(ctx, o) {
+    const p = o.pts;
+    if (!p.length) return;
+    ctx.moveTo(o.x + p[0][0], o.y + p[0][1]);
+    if (p.length < 3) { p.forEach((q) => ctx.lineTo(o.x + q[0], o.y + q[1])); return; }
+    for (let i = 1; i < p.length - 1; i++) {
+      const mx = (p[i][0] + p[i + 1][0]) / 2, my = (p[i][1] + p[i + 1][1]) / 2;
+      ctx.quadraticCurveTo(o.x + p[i][0], o.y + p[i][1], o.x + mx, o.y + my);
+    }
+    const l = p[p.length - 1];
+    ctx.lineTo(o.x + l[0], o.y + l[1]);
+  }
+
+  function drawArrow(ctx, o) {
+    const p0 = [o.x + o.pts[0][0], o.y + o.pts[0][1]], p1 = [o.x + o.pts[1][0], o.y + o.pts[1][1]];
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+    const hs = Math.min(len * 0.6, Math.max(10, o.sw * 4.5));
+    ctx.strokeStyle = o.stroke; ctx.fillStyle = o.stroke;
+    if (o.head === 'block') {
+      const sw = Math.max(8, o.sw * 3), hw = sw * 1.2;
+      const hl = Math.min(len * 0.6, hw * 1.4);
+      ctx.fillStyle = o.fill; ctx.strokeStyle = o.stroke;
+      ctx.beginPath();
+      ctx.moveTo(p0[0] + nx * sw / 2, p0[1] + ny * sw / 2);
+      ctx.lineTo(p1[0] - ux * hl + nx * sw / 2, p1[1] - uy * hl + ny * sw / 2);
+      ctx.lineTo(p1[0] - ux * hl + nx * hw, p1[1] - uy * hl + ny * hw);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.lineTo(p1[0] - ux * hl - nx * hw, p1[1] - uy * hl - ny * hw);
+      ctx.lineTo(p1[0] - ux * hl - nx * sw / 2, p1[1] - uy * hl - ny * sw / 2);
+      ctx.lineTo(p0[0] - nx * sw / 2, p0[1] - ny * sw / 2);
+      ctx.closePath();
+      if (o.fillOn) ctx.fill();
+      if (o.strokeOn && o.sw > 0) ctx.stroke();
+      return;
+    }
+    const tri = (tip, dir) => {
+      ctx.beginPath();
+      ctx.moveTo(tip[0], tip[1]);
+      ctx.lineTo(tip[0] - dir * ux * hs + nx * hs * 0.45, tip[1] - dir * uy * hs + ny * hs * 0.45);
+      ctx.lineTo(tip[0] - dir * ux * hs - nx * hs * 0.45, tip[1] - dir * uy * hs - ny * hs * 0.45);
+      ctx.closePath();
+      ctx.fill();
+    };
+    const open = (tip, dir) => {
+      ctx.beginPath();
+      ctx.moveTo(tip[0] - dir * ux * hs + nx * hs * 0.5, tip[1] - dir * uy * hs + ny * hs * 0.5);
+      ctx.lineTo(tip[0], tip[1]);
+      ctx.lineTo(tip[0] - dir * ux * hs - nx * hs * 0.5, tip[1] - dir * uy * hs - ny * hs * 0.5);
+      ctx.stroke();
+    };
+    const filled = o.head === 'single' || o.head === 'double';
+    const trim = filled ? hs * 0.8 : 0;
+    const a = [p0[0] + (o.head === 'double' ? ux * trim : 0), p0[1] + (o.head === 'double' ? uy * trim : 0)];
+    const b = [p1[0] - ux * trim, p1[1] - uy * trim];
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.setLineDash([]);
+    if (filled) { tri(p1, 1); if (o.head === 'double') tri(p0, -1); } else { open(p1, 1); if (o.head === 'openboth') open(p0, -1); }
+  }
+
+  function drawMouse(ctx, o) {
+    // a clean computer mouse: body, split buttons, wheel; the clicked part is highlighted
+    const H = Math.min(o.w, o.h), W = H * 0.62;
+    const x0 = o.x + (o.w - W) / 2, y0 = o.y + (o.h - H) / 2;
+    const r = W / 2, lw = Math.max(1, H / 22);
+    const body = () => { ctx.beginPath(); ctx.roundRect(x0, y0, W, H, [r, r, r * 0.9, r * 0.9]); };
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.lineJoin = 'round';
+    body();
+    ctx.fillStyle = '#f4f6fa'; ctx.fill();
+    // highlighted region
+    ctx.save();
+    body(); ctx.clip();
+    ctx.fillStyle = o.fill;
+    const split = y0 + H * 0.42, mid = x0 + W / 2;
+    if (o.click === 'left') ctx.fillRect(x0, y0, W / 2, split - y0);
+    else if (o.click === 'right') ctx.fillRect(mid, y0, W / 2, split - y0);
+    ctx.restore();
+    // outline + button lines
+    ctx.strokeStyle = '#1b1f2a'; ctx.lineWidth = lw;
+    body(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0, split); ctx.lineTo(x0 + W, split); ctx.moveTo(mid, y0); ctx.lineTo(mid, split); ctx.stroke();
+    // wheel
+    const ww = W * 0.16, wh = H * 0.15, wy = y0 + H * 0.07;
+    ctx.beginPath(); ctx.roundRect(mid - ww / 2, wy, ww, wh, ww / 2);
+    ctx.fillStyle = o.click === 'wheel' ? o.fill : '#c8cedb'; ctx.fill(); ctx.stroke();
+    if (o.click === 'wheel') {
+      // small motion arrows next to the wheel
+      ctx.strokeStyle = o.stroke; ctx.lineWidth = lw * 1.3; ctx.lineCap = 'round';
+      const ax = mid + W * 0.3, ay = wy + wh / 2, k = H * 0.06;
+      ctx.beginPath(); ctx.moveTo(ax, ay - k * 1.6); ctx.lineTo(ax - k, ay - k * 0.6); ctx.moveTo(ax, ay - k * 1.6); ctx.lineTo(ax + k, ay - k * 0.6);
+      ctx.moveTo(ax, ay + k * 1.6); ctx.lineTo(ax - k, ay + k * 0.6); ctx.moveTo(ax, ay + k * 1.6); ctx.lineTo(ax + k, ay + k * 0.6); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawText(ctx, o) {
+    const { lines, lh } = O.layoutText(o, ctx);
+    const dir = O.textDir(o);
+    if (o.bgOn) { ctx.fillStyle = o.bg; ctx.fillRect(o.x, o.y, o.w, o.h); }
+    ctx.font = O.fontStr(o);
+    ctx.direction = dir;
+    ctx.textBaseline = 'middle';
+    let align = o.align;
+    if (align === 'start') align = dir === 'rtl' ? 'right' : 'left';
+    if (align === 'end') align = dir === 'rtl' ? 'left' : 'right';
+    ctx.textAlign = align;
+    const x = align === 'center' ? o.x + o.w / 2 : align === 'right' ? o.x + o.w - o.pad : o.x + o.pad;
+    ctx.fillStyle = o.fill;
+    ctx.strokeStyle = o.stroke;
+    ctx.lineWidth = o.sw;
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([]);
+    if (o.editing) return;
+    lines.forEach((ln, i) => {
+      const y = o.y + o.pad + lh * i + lh / 2;
+      if (o.strokeOn && o.sw > 0) ctx.strokeText(ln.text, x, y);
+      ctx.fillText(ln.text, x, y);
+      if (o.underline && ln.w > 0) {
+        const x0 = align === 'center' ? x - ln.w / 2 : align === 'right' ? x - ln.w : x;
+        const uy = y + o.size * 0.42;
+        ctx.beginPath(); ctx.moveTo(x0, uy); ctx.lineTo(x0 + ln.w, uy);
+        ctx.lineWidth = Math.max(1, o.size / 16); ctx.strokeStyle = o.fill; ctx.stroke();
+      }
+    });
+  }
+
+  O.rowH = (o) => o.size * o.lh + 2 * o.pad;
+  // keep derived sizes right (text height, table height)
+  O.sync = (o) => {
+    if (o.type === 'text') O.layoutText(o);
+    else if (o.type === 'table') o.h = O.rowH(o) * o.rows;
+  };
+  O.resizeTable = (o, rows, cols) => {
+    rows = U.clamp(rows | 0, 1, 20); cols = U.clamp(cols | 0, 1, 12);
+    const cells = [];
+    for (let r = 0; r < rows; r++) { cells.push([]); for (let c = 0; c < cols; c++) cells[r].push((o.cells[r] && o.cells[r][c]) || ''); }
+    o.rows = rows; o.cols = cols; o.cells = cells;
+    O.sync(o);
+  };
+
+  function drawTable(ctx, o) {
+    O.sync(o);
+    const rh = O.rowH(o), cw = o.w / o.cols;
+    ctx.setLineDash([]);
+    for (let r = 0; r < o.rows; r++) {
+      if (o.fillOn || (o.header && r === 0)) {
+        ctx.fillStyle = o.header && r === 0 ? o.hbg : o.bg;
+        ctx.fillRect(o.x, o.y + r * rh, o.w, rh);
+      }
+    }
+    ctx.font = O.fontStr(Object.assign({}, o, { bold: o.bold || (o.header) }));
+    ctx.textBaseline = 'middle';
+    for (let r = 0; r < o.rows; r++) {
+      if (r === 1 || r === 0) ctx.font = O.fontStr(Object.assign({}, o, { bold: o.bold || (o.header && r === 0) }));
+      for (let c = 0; c < o.cols; c++) {
+        const txt = (o.cells[r] && o.cells[r][c]) || '';
+        if (!txt || (o.editing && o.editing.r === r && o.editing.c === c)) continue;
+        const dir = o.dir === 'auto' ? (RTL_RE.test(txt) ? 'rtl' : 'ltr') : o.dir;
+        ctx.direction = dir;
+        let align = o.align;
+        if (align === 'start') align = dir === 'rtl' ? 'right' : 'left';
+        if (align === 'end') align = dir === 'rtl' ? 'left' : 'right';
+        ctx.textAlign = align;
+        const x0 = o.x + c * cw;
+        const tx = align === 'center' ? x0 + cw / 2 : align === 'right' ? x0 + cw - o.pad : x0 + o.pad;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x0, o.y + r * rh, cw, rh); ctx.clip();
+        ctx.fillStyle = o.fill;
+        ctx.fillText(txt, tx, o.y + r * rh + rh / 2);
+        ctx.restore();
+      }
+    }
+    if (o.strokeOn && o.sw > 0) {
+      ctx.strokeStyle = o.stroke; ctx.lineWidth = o.sw;
+      ctx.beginPath();
+      for (let r = 0; r <= o.rows; r++) { ctx.moveTo(o.x, o.y + r * rh); ctx.lineTo(o.x + o.w, o.y + r * rh); }
+      for (let c = 0; c <= o.cols; c++) { ctx.moveTo(o.x + c * cw, o.y); ctx.lineTo(o.x + c * cw, o.y + o.rows * rh); }
+      ctx.stroke();
+    }
+  }
+
+  O.render = function (ctx, o, k = 1) {
+    ctx.save();
+    ctx.transform(...O.matrix(o));
+    ctx.globalAlpha *= o.opacity;
+    if (o.shadow) {
+      ctx.shadowColor = o.shColor; ctx.shadowBlur = o.shBlur * k;
+      ctx.shadowOffsetX = o.shDx * k; ctx.shadowOffsetY = o.shDy * k;
+    }
+    if (o.blur > 0) ctx.filter = `blur(${o.blur * k}px)`;
+    paintStyle(ctx, o);
+    switch (o.type) {
+      case 'rect':
+        ctx.beginPath();
+        if (o.radius > 0) ctx.roundRect(o.x, o.y, o.w, o.h, Math.min(o.radius, o.w / 2, o.h / 2)); else ctx.rect(o.x, o.y, o.w, o.h);
+        finish(ctx, o);
+        break;
+      case 'ellipse': {
+        // circle / donut / pie / arc: hole size plus start and end angles
+        const cx = o.x + o.w / 2, cy = o.y + o.h / 2, rx = Math.abs(o.w / 2), ry = Math.abs(o.h / 2);
+        const hole = U.clamp((o.hole || 0) / 100, 0, 1);
+        const s1 = o.s1 == null ? 0 : o.s1, s2 = o.s2 == null ? 360 : o.s2;
+        let sweep = (((s2 - s1) % 360) + 360) % 360;
+        if (sweep === 0 && s2 !== s1) sweep = 360;
+        ctx.beginPath();
+        if (hole >= 0.995) {
+          // hole as big as the shape: inner and outer edge meet, what is left is an arc
+          if (sweep >= 359.99) ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); else ctx.ellipse(cx, cy, rx, ry, 0, U.rad(s1), U.rad(s1) + U.rad(sweep));
+          finish(ctx, Object.assign({}, o, { fillOn: false }));
+          break;
+        }
+        if (sweep >= 359.99) {
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          if (hole > 0) { ctx.moveTo(cx + rx * hole, cy); ctx.ellipse(cx, cy, rx * hole, ry * hole, 0, 0, Math.PI * 2, true); }
+        } else {
+          const a = U.rad(s1), b = a + U.rad(sweep);
+          ctx.ellipse(cx, cy, rx, ry, 0, a, b);
+          if (hole > 0) ctx.ellipse(cx, cy, rx * hole, ry * hole, 0, b, a, true); else ctx.lineTo(cx, cy);
+          ctx.closePath();
+        }
+        finish(ctx, o);
+        break;
+      }
+      case 'polygon': {
+        const pts = polyPoints(o);
+        ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
+        finish(ctx, o);
+        break;
+      }
+      case 'arc': {
+        const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+        ctx.beginPath();
+        if (o.mode === 'pie') ctx.moveTo(cx, cy);
+        ctx.ellipse(cx, cy, Math.abs(o.w / 2), Math.abs(o.h / 2), 0, U.rad(o.a1), U.rad(o.a2));
+        if (o.mode !== 'open') ctx.closePath();
+        finish(ctx, o, o.mode !== 'open');
+        break;
+      }
+      case 'line':
+        ctx.beginPath(); ctx.moveTo(o.x + o.pts[0][0], o.y + o.pts[0][1]); ctx.lineTo(o.x + o.pts[1][0], o.y + o.pts[1][1]);
+        ctx.lineCap = 'round';
+        finish(ctx, o, false);
+        break;
+      case 'arrow': drawArrow(ctx, o); break;
+      case 'pen':
+        ctx.beginPath(); penPath(ctx, o); finish(ctx, o, o.closed);
+        break;
+      case 'free':
+        ctx.lineCap = 'round';
+        ctx.beginPath(); freePath(ctx, o); finish(ctx, o, false);
+        break;
+      case 'compound':
+        ctx.beginPath();
+        o.rings.forEach((r) => { r.forEach((p, i) => { const X = o.x + p[0] * o.w, Y = o.y + p[1] * o.h; if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); }); ctx.closePath(); });
+        if (o.fillOn) ctx.fill('evenodd');
+        if (o.strokeOn && o.sw > 0) ctx.stroke();
+        break;
+      case 'text': drawText(ctx, o); break;
+      case 'table': drawTable(ctx, o); break;
+      case 'emoji': {
+        const s = Math.min(o.w, o.h);
+        ctx.font = `${s * 0.85}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'ltr';
+        ctx.fillText(o.ch, o.x + o.w / 2, o.y + o.h / 2 + s * 0.04);
+        break;
+      }
+      case 'badge': {
+        const s = Math.min(o.w, o.h);
+        ctx.beginPath(); ctx.arc(o.x + o.w / 2, o.y + o.h / 2, s / 2, 0, Math.PI * 2);
+        finish(ctx, o);
+        ctx.shadowColor = 'transparent'; ctx.setLineDash([]);
+        ctx.fillStyle = '#ffffff'; ctx.font = `bold ${s * 0.55}px "Segoe UI", Arial, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'ltr';
+        ctx.fillText(String(o.n), o.x + o.w / 2, o.y + o.h / 2 + s * 0.04);
+        break;
+      }
+      case 'mouse': drawMouse(ctx, o); break;
+      case 'image':
+        if (o.img) {
+          if (o.radius > 0) { ctx.save(); ctx.beginPath(); ctx.roundRect(o.x, o.y, o.w, o.h, o.radius); ctx.clip(); }
+          ctx.drawImage(o.img, o.x, o.y, o.w, o.h);
+          if (o.radius > 0) ctx.restore();
+          if (o.strokeOn && o.sw > 0) {
+            ctx.shadowColor = 'transparent';
+            ctx.beginPath();
+            if (o.radius > 0) ctx.roundRect(o.x, o.y, o.w, o.h, o.radius); else ctx.rect(o.x, o.y, o.w, o.h);
+            ctx.stroke();
+          }
+        }
+        break;
+      default: break;
+    }
+    ctx.restore();
+  };
+
+  O.renderAll = (ctx, list, k = 1) => list.forEach((o) => O.render(ctx, o, k));
+
+  // ---------- geometry edits ----------
+  // Recompute the box from the stored points (used after drawing lines, pen paths, freehand)
+  O.fitBox = (o) => {
+    let pts = [];
+    if (o.type === 'line' || o.type === 'arrow' || o.type === 'free') pts = o.pts.map((p) => [o.x + p[0], o.y + p[1]]);
+    else if (o.type === 'pen') {
+      o.anchors.forEach((a) => {
+        pts.push([o.x + a.x, o.y + a.y]);
+        pts.push([o.x + a.x + a.i[0], o.y + a.y + a.i[1]], [o.x + a.x + a.o[0], o.y + a.y + a.o[1]]);
+      });
+    } else return;
+    if (!pts.length) return;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const nx = Math.min(...xs), ny = Math.min(...ys);
+    const dx = nx - o.x, dy = ny - o.y;
+    if (o.pts) o.pts = o.pts.map((p) => [p[0] - dx, p[1] - dy]);
+    if (o.anchors) o.anchors.forEach((a) => { a.x -= dx; a.y -= dy; });
+    o.x = nx; o.y = ny;
+    o.w = Math.max(...xs) - nx; o.h = Math.max(...ys) - ny;
+  };
+
+  O.scaleGeom = (o, sx, sy) => {
+    if (o.pts) o.pts = o.pts.map((p) => [p[0] * sx, p[1] * sy]);
+    if (o.anchors) o.anchors.forEach((a) => { a.x *= sx; a.y *= sy; a.i = [a.i[0] * sx, a.i[1] * sy]; a.o = [a.o[0] * sx, a.o[1] * sy]; });
+  };
+
+  // ---------- hit testing ----------
+  function segDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  }
+
+  function flatten(o) {
+    if (o.type === 'line' || o.type === 'arrow' || o.type === 'free') return o.pts.map((p) => [o.x + p[0], o.y + p[1]]);
+    const out = [];
+    const a = o.anchors;
+    const bez = (p, q) => {
+      const p0 = [o.x + p.x, o.y + p.y], p1 = [p0[0] + p.o[0], p0[1] + p.o[1]];
+      const p3 = [o.x + q.x, o.y + q.y], p2 = [p3[0] + q.i[0], p3[1] + q.i[1]];
+      for (let t = 0; t <= 1.0001; t += 1 / 14) {
+        const u = 1 - t;
+        out.push([u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
+          u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]);
+      }
+    };
+    for (let i = 0; i < a.length - 1; i++) bez(a[i], a[i + 1]);
+    if (o.closed && a.length > 1) bez(a[a.length - 1], a[0]);
+    if (a.length === 1) out.push([o.x + a[0].x, o.y + a[0].y]);
+    return out;
+  }
+
+  O.hit = (o, x, y, k = 1) => {
+    const [lx, ly] = O.apply(O.invert(O.matrix(o)), x, y);
+    const tol = 6 / k;
+    if (['line', 'arrow', 'free', 'pen'].includes(o.type)) {
+      const pts = flatten(o);
+      const reach = Math.max(tol, o.sw / 2 + tol);
+      for (let i = 0; i < pts.length - 1; i++) if (segDist(lx, ly, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) <= reach) return true;
+      if (pts.length === 1) return Math.hypot(lx - pts[0][0], ly - pts[0][1]) <= reach;
+      if (o.type === 'pen' && o.closed && o.fillOn) return lx >= o.x && ly >= o.y && lx <= o.x + o.w && ly <= o.y + o.h;
+      return false;
+    }
+    return lx >= o.x - tol && ly >= o.y - tol && lx <= o.x + o.w + tol && ly <= o.y + o.h + tol;
+  };
+
+  PV.objs = O;
+})();
