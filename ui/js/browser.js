@@ -217,7 +217,7 @@
     box.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || ev.target.closest('.item, th, button, input')) return;
       const base = ev.ctrlKey || ev.shiftKey ? new Set(B.sel) : new Set();
-      if (!base.size) { B.sel.clear(); B.updateSelectionUI(); }
+      if (!base.size) { B.sel.clear(); B.rootSel = null; box.querySelectorAll('.rootitem.sel').forEach((x) => x.classList.remove('sel')); B.updateSelectionUI(); }
       const br = () => box.getBoundingClientRect();
       const ox = ev.clientX - br().left + box.scrollLeft, oy = ev.clientY - br().top + box.scrollTop;
       let rect = null, moved = false;

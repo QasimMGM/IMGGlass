@@ -42,9 +42,9 @@
     // names on / off, remembered between sessions
     const on = !!PV.settings.data.labelsRail;
     rail.appendChild(h('button', {
-      class: 'railbtn railtitles' + (on ? ' on' : ''), type: 'button', title: PV.t('rail_titles'),
+      class: 'railbtn railtitles', type: 'button', title: PV.t('rail_titles'),
       onclick: () => { PV.settings.set('labelsRail', !on); PV.app.applyLabels(); },
-    }, PV.ui.icon('text', 24)));
+    }, PV.ui.icon(on === PV.i18n.isRtl() ? 'chevl' : 'chevr', 24)));
   };
 
   T.renderPanel = function () {

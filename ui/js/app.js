@@ -415,12 +415,7 @@
     if (state.mode === 'browse') {
       const B = PV.browser;
       const sel = B.path ? B.entries.filter((e) => B.sel.has(e.path)) : (B.rootSel ? [B.rootSel] : []);
-      if (!sel.length) {
-        if (B.path) {
-          body.appendChild(h('div', { class: 'psec' }, kvRow('this_folder', U.basename(B.path) || B.path), h('div', { class: 'kv' }, h('div', { class: 'k' }, t('n_items', B.visible().length)))));
-        } else body.appendChild(h('div', { class: 'hint' }, t('props_empty')));
-        return;
-      }
+      if (!sel.length) { body.appendChild(h('div', { class: 'hint' }, t('props_empty'))); return; }
       if (sel.length > 1) {
         const tot = sel.reduce((a, e) => a + (e.size || 0), 0);
         body.appendChild(h('div', { class: 'psec' }, kvRow('n_selected', sel.length), kvRow('file_size', tot ? U.fmtSize(tot) : '')));
