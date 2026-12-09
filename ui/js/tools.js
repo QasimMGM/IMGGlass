@@ -8,7 +8,7 @@
   T.current = () => T.registry[PV.state.tool] || null;
 
   T.select = function (id) {
-    if (id && !PV.state.cur && id !== 'props') { PV.ui.toast(PV.t('open_first')); id = 'props'; }
+    if (id && !PV.state.cur) { PV.ui.toast(PV.t('open_first')); id = ''; }
     // coming from a full-page panel (e.g. image comparison): leave it and open the tool
     const fromPanel = !!id && PV.state.mode === 'panel' && PV.app && PV.app.setMode;
     if (fromPanel) PV.app.setMode('view');
@@ -39,6 +39,12 @@
         onclick: () => T.select(PV.state.tool === id && PV.state.mode !== 'panel' ? '' : id),
       }, PV.ui.icon(tool.icon, 24), h('span', { class: 'rlabel' }, PV.t(tool.title))));
     });
+    // names on / off, remembered between sessions
+    const on = !!PV.settings.data.labelsRail;
+    rail.appendChild(h('button', {
+      class: 'railbtn railtitles' + (on ? ' on' : ''), type: 'button', title: PV.t('rail_titles'),
+      onclick: () => { PV.settings.set('labelsRail', !on); PV.app.applyLabels(); },
+    }, PV.ui.icon('text', 24)));
   };
 
   T.renderPanel = function () {
@@ -95,6 +101,44 @@
     };
     mk('toolpanel', '--panelw', 'panelW', 240, 460);
     mk('menu', '--menuw', 'menuW', 200, 460);
+    T.initToggles();
+  };
+
+  // small arrows on the panel edges that collapse the tool rail+panel (left) and the properties panel (right)
+  T.initToggles = function () {
+    const app = document.getElementById('app'); if (!app || app._toggles) return; app._toggles = true;
+    const S = PV.settings;
+    const mk = (cls, key, getEdge) => {
+      const b = h('button', { type: 'button', class: 'paneltoggle' }); app.appendChild(b);
+      const off = () => !!S.data[key];
+      const place = () => {
+        const st = document.getElementById('stage'); if (!st) return;
+        const sr = st.getBoundingClientRect(), ar = app.getBoundingClientRect();
+        const side = getEdge(); // 'start' = group sits at the left of stage, 'end' = right
+        const rail = document.getElementById('rail'), tp = document.getElementById('toolpanel'), mn = document.getElementById('menu');
+        let edge;
+        const target = side === 'tools' ? [rail, tp] : [mn];
+        const vis = target.filter((e) => e && e.offsetWidth > 0);
+        const rtl = getComputedStyle(app).direction === 'rtl';
+        const onLeft = side === 'tools' ? rtl : !rtl;
+        if (vis.length) { const rs = vis.map((e) => e.getBoundingClientRect()); edge = onLeft ? Math.max(...rs.map((r) => r.right)) : Math.min(...rs.map((r) => r.left)); }
+        else edge = onLeft ? sr.left : sr.right;
+        const w = 15;
+        b.style.left = (edge - ar.left - (onLeft ? (vis.length ? w : 0) : (vis.length ? 0 : w))) + 'px';
+        b.style.top = (sr.top - ar.top + sr.height / 2 - 27) + 'px';
+        const open = !off();
+        b.innerHTML = ''; b.appendChild(PV.ui.icon(onLeft === open ? 'chevl' : 'chevr', 14));
+        b.title = PV.t(open ? 'collapse_panel' : 'expand_panel');
+      };
+      b.addEventListener('click', () => { S.data[key] = !S.data[key]; S.save(); app.classList.toggle(cls, !!S.data[key]); place(); setTimeout(() => { place(); PV.viewer && PV.viewer.resize && PV.viewer.resize(); PV.viewer && PV.viewer.requestRender(); }, 30); });
+      app.classList.toggle(cls, off());
+      new ResizeObserver(place).observe(app); new MutationObserver(place).observe(app, { attributes: true, attributeFilter: ['class'] });
+      const st = document.getElementById('stage'); if (st) new ResizeObserver(place).observe(st);
+      T.placeToggles = (T.placeToggles || []); T.placeToggles.push(place);
+      place();
+    };
+    mk('rail-off', 'railOff', () => 'tools');
+    mk('props-off', 'propsOff', () => 'props');
   };
 
   // Redraw only the panel of the current tool (e.g. after selection changes)

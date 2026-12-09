@@ -13,14 +13,20 @@
 
     <main id="center">
       <div id="tabbar">
+        <button id="btnimport" class="topbtn" type="button"></button>
+        <button id="btnexport" class="topbtn" type="button"></button>
+        <div class="topsep"></div>
+        <button id="btnsave" class="miniact" type="button" disabled></button>
+        <button id="btnredo" class="miniact" type="button" disabled></button>
+        <button id="btnundo" class="miniact" type="button" disabled></button>
+        <div class="topsep"></div>
+        <button id="btnprint" class="miniact" type="button"></button>
+        <button id="btnsettings" class="miniact" type="button"></button>
+        <button id="btnhelp" class="miniact" type="button"></button>
+        <div class="topsep"></div>
         <div id="tabs"></div>
         <button id="btnadd" class="tabbtn-add" type="button">+</button>
         <div class="tabspacer"></div>
-        <div class="tabactions">
-          <button id="btnundo" class="miniact" type="button" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
-          <button id="btnredo" class="miniact" type="button" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-          <button id="btnsave" class="miniact" type="button" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg></button>
-        </div>
       </div>
 
       <div id="stage">
@@ -41,8 +47,7 @@
         <div id="panelarea" hidden></div>
       </div>
 
-      <div id="thumbs" hidden></div>
-      <div id="bottombar"></div>
+      <div id="bottombar"><div id="barctl"></div><div id="thumbs" hidden></div></div>
     </main>
 
     <section id="toolpanel"></section>

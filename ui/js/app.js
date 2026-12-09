@@ -73,7 +73,7 @@
       loadFolder(d.path).then(renderStrip);
     } else if (d && d.path && state.folder) state.folder.index = state.folder.files.findIndex((p) => p.toLowerCase() === d.path.toLowerCase());
     if (d && !d.path) state.folder = null;
-    PV.tools.select(d ? state.tool : 'props');
+    PV.tools.select(d ? state.tool : '');
     if (d) PV.viewer.fitToWindow(d);
     renderTabs(); renderStrip(); renderBar(); updateTitle(); updateEmpty();
     PV.viewer.requestRender();
@@ -86,7 +86,7 @@
     if (state.cur === d) {
       const next = state.docs[Math.min(i, state.docs.length - 1)] || null;
       state.cur = null;
-      if (next) A.switchDoc(next); else { PV.tools.select('props'); state.folder = null; renderTabs(); renderStrip(); renderBar(); updateTitle(); updateEmpty(); PV.viewer.requestRender(); A.setMode('browse'); }
+      if (next) A.switchDoc(next); else { PV.tools.select(''); state.folder = null; renderTabs(); renderStrip(); renderBar(); updateTitle(); updateEmpty(); PV.viewer.requestRender(); A.setMode('browse'); }
     } else renderTabs();
   };
 
@@ -128,7 +128,7 @@
       if (!state.folder || state.folder.dir !== U.dirname(path)) await loadFolder(path); else if (!state.folder.files.includes(path)) { state.folder.files.push(path); state.folder.files.sort(U.naturalCompare); }
       renderStrip();
       PV.ui.toast(t('saved_as', d.name));
-      if (PV.state.tool === 'props') PV.tools.renderPanel();
+      renderMenu();
       return true;
     } catch (e) { PV.ui.message(t('save_failed') + '\n' + String(e.message || e)); return false; }
   };
@@ -169,20 +169,13 @@
   };
 
   async function startBrowse() {
-    const B = PV.browser;
-    const loc = S.data.startLocation;
-    let p = '';
-    if (loc === 'documents') p = B.dirs.documents || '';
-    else if (loc === 'pictures') p = B.dirs.pictures || '';
-    else if (loc === 'last') p = S.data.lastPath || '';
-    await B.go(p);
+    await PV.browser.go('');
   }
 
   A.toggleBrowse = () => { if (state.mode === 'view') A.setMode('browse'); else if (state.cur) A.setMode('view'); };
 
   A.showPanel = (titleKey, el, menuId) => {
-    if (state.mode === 'view' && state.cur && state.tool !== 'props') { /* keep tool state */ }
-    panelId = titleKey;
+        panelId = titleKey;
     const area = $('panelarea');
     area.innerHTML = '';
     area.appendChild(h('div', { class: 'paneltitle' }, t(titleKey)));
@@ -264,8 +257,8 @@
     PV.ui.toast(t(S.favImages.has(d.path) ? 'added_to_favorites' : 'removed_from_favorites'));
   };
 
-  A.openBatchFromBrowser = () => A.showPanel('batch_export', PV.exporter.batchPanel(PV.browser.selectedImages()), 'export_batch');
-  A.openMergeFromBrowser = () => A.showPanel('merge_images', PV.exporter.mergePanel(PV.browser.selectedImages()), 'export_merge');
+  A.openBatchFromBrowser = () => A.showPanel('menu_export', PV.exporter.exportWindow({ paths: PV.browser.selectedImages() }), 'export');
+  A.openMergeFromBrowser = () => A.showPanel('menu_export', PV.exporter.exportWindow({ paths: PV.browser.selectedImages(), merge: true }), 'export');
 
   A.deleteCurrentFile = async () => {
     const d = state.cur;
@@ -336,15 +329,15 @@
   // ======================= bottom bar =======================
   function bb(icon, key, onClick, extra = {}) {
     return h('button', { type: 'button', class: 'bbtn' + (extra.on ? ' on' : '') + (extra.cls ? ' ' + extra.cls : ''), id: extra.id, title: t(key), disabled: extra.disabled, onclick: onClick },
-      ui().icon(icon, 22), h('span', { class: 'lbl' }, t(key)));
+      ui().icon(icon, 22));
   }
 
   function renderBar() {
-    const bar = $('bottombar');
+    const bar = $('barctl');
     bar.innerHTML = '';
     const d = state.cur;
-    if (state.mode === 'panel') { bar.hidden = true; return; }
-    bar.hidden = false;
+    if (state.mode === 'panel') { $('bottombar').hidden = true; return; }
+    $('bottombar').hidden = false;
     if (state.mode === 'view') {
       const V = PV.viewer;
       const zsel = h('select', { class: 'sel zoomsel', id: 'zoomsel', title: t('zoom'), onchange: (e) => { const v = e.target.value; if (v === 'fit') V.fitToWindow(); else V.setZoom(Number(v) / 100); } });
@@ -387,56 +380,81 @@
   A.renderBar = renderBar;
   PV.bus.on('browsechanged', () => { if (PV.state.mode === 'browse') renderBar(); });
 
-  // ======================= right menu =======================
-  const MENU = [
-    { id: 'explore', icon: 'folder', key: 'menu_explore', items: [['explore_pc', 'pc', 'explore_pc'], ['explore_docs', 'document', 'documents'], ['explore_pics', 'image', 'pictures'], ['explore_favs', 'star', 'favorites']] },
-    { id: 'import', icon: 'camera', key: 'menu_import', items: [['import_scanner', 'scanner', 'import_scanner'], ['import_camera', 'camera', 'import_camera'], ['import_capture', 'screen', 'screen_capture']] },
-    { id: 'export', icon: 'export', key: 'menu_export', items: [['export_image', 'upload', 'export_image'], ['export_batch', 'layers', 'batch_export'], ['export_merge', 'merge', 'merge_images']] },
-    { id: 'print', icon: 'print', key: 'menu_print', single: true },
-    { id: 'settings', icon: 'settings', key: 'menu_settings', single: true },
-    { id: 'help', icon: 'help', key: 'menu_help', single: true },
-  ];
-
+  // ======================= top-bar actions (import / export / print / settings / help) =======================
   async function menuAction(id) {
     const B = PV.browser;
     activeMenu = id;
     switch (id) {
       case 'explore_pc': A.setMode('browse'); await B.go(''); break;
-      case 'explore_docs': A.setMode('browse'); await B.go(B.dirs.documents || ''); break;
-      case 'explore_pics': A.setMode('browse'); await B.go(B.dirs.pictures || ''); break;
-      case 'explore_favs': A.showPanel('favorites', PV.panels.favoritesPanel(), id); break;
-      case 'import_scanner': PV.capture.importFrom('scanner'); break;
-      case 'import_camera': PV.capture.importFrom('camera'); break;
-      case 'import_capture': A.showPanel('screen_capture', PV.capture.panel(), id); break;
-      case 'export_image': A.showPanel('export_image', PV.exporter.exportPanel(), id); break;
-      case 'export_batch': A.showPanel('batch_export', PV.exporter.batchPanel(B.selectedImages()), id); break;
-      case 'export_merge': A.showPanel('merge_images', PV.exporter.mergePanel(B.selectedImages()), id); break;
-      case 'print': A.showPanel('menu_print', PV.panels.printPanel(), id); break;
+      case 'export': A.showPanel('menu_export', PV.exporter.exportWindow(), id); break;
       case 'settings': A.showPanel('menu_settings', PV.panels.settingsPanel(), id); break;
       case 'help': A.showPanel('menu_help', PV.panels.helpPanel(), id); break;
       default: break;
     }
-    renderMenu();
+    updateTopButtons();
+  }
+  function updateTopButtons() {
+    const on = { btnimport: state.mode === 'browse' && !PV.browser.path, btnexport: state.mode === 'panel' && /^export/.test(activeMenu || ''),
+      btnsettings: state.mode === 'panel' && activeMenu === 'settings', btnhelp: state.mode === 'panel' && activeMenu === 'help' };
+    Object.keys(on).forEach((k) => { const b = $(k); if (b) b.classList.toggle('on', !!on[k]); });
   }
 
+  // ======================= right panel: properties =======================
+  const fmtDate = (secs) => (secs ? U.fmtDate(secs) : '');
+  function kvRow(k, v) { return h('div', { class: 'kv' }, h('div', { class: 'k' }, t(k) + ':'), h('div', { class: 'v' }, v == null || v === '' ? '—' : String(v))); }
+  let propsSeq = 0;
   function renderMenu() {
     const m = $('menu');
+    if (!m) return;
+    const seq = ++propsSeq;
     m.innerHTML = '';
-    MENU.forEach((sec) => {
-      const open = sec.single ? false : menuOpen[sec.id];
-      const childActive = !sec.single && sec.items.some((it) => it[0] === activeMenu);
-      const head = h('button', {
-        type: 'button', class: 'mhead' + (childActive ? ' childactive' : '') + (sec.single && activeMenu === sec.id ? ' active' : ''), title: t(sec.key),
-        onclick: () => { if (sec.single) menuAction(sec.id); else { menuOpen[sec.id] = !menuOpen[sec.id]; renderMenu(); } },
-      }, ui().icon(sec.icon, 22), h('span', { class: 'lbl' }, t(sec.key)), sec.single ? null : h('span', { class: 'chev' }, ui().icon(open ? 'chevu' : 'chevd', 16)));
-      m.appendChild(head);
-      if (open) {
-        const box = h('div', { class: 'msub' });
-        sec.items.forEach(([id, icon, key]) => box.appendChild(h('button', { type: 'button', class: 'mitem' + (activeMenu === id ? ' active' : ''), title: t(key), onclick: () => menuAction(id) }, ui().icon(icon, 20), h('span', { class: 'lbl' }, t(key)))));
-        if (sec.id === 'explore') S.data.favFolders.forEach((p) => box.appendChild(h('button', { type: 'button', class: 'mitem fav', title: p, onclick: () => { A.setMode('browse'); PV.browser.go(p); activeMenu = 'explore_favs'; renderMenu(); } }, ui().icon('folder', 16), h('span', { class: 'lbl' }, U.basename(p) || p))));
-        m.appendChild(box);
+    m.appendChild(h('div', { class: 'tphead' }, t('tool_props')));
+    const body = h('div', { class: 'tpbody' });
+    m.appendChild(body);
+    updateTopButtons();
+    if (state.mode === 'browse') {
+      const B = PV.browser;
+      const sel = B.path ? B.entries.filter((e) => B.sel.has(e.path)) : (B.rootSel ? [B.rootSel] : []);
+      if (!sel.length) {
+        if (B.path) {
+          body.appendChild(h('div', { class: 'psec' }, kvRow('this_folder', U.basename(B.path) || B.path), h('div', { class: 'kv' }, h('div', { class: 'k' }, t('n_items', B.visible().length)))));
+        } else body.appendChild(h('div', { class: 'hint' }, t('props_empty')));
+        return;
       }
-    });
+      if (sel.length > 1) {
+        const tot = sel.reduce((a, e) => a + (e.size || 0), 0);
+        body.appendChild(h('div', { class: 'psec' }, kvRow('n_selected', sel.length), kvRow('file_size', tot ? U.fmtSize(tot) : '')));
+        return;
+      }
+      const e = sel[0];
+      if (e.drive) {
+        const used = e.total - e.free;
+        const pct = e.total ? Math.round(used / e.total * 100) : 0;
+        body.appendChild(h('div', { class: 'propdrive' }, ui().icon('drive', 64)));
+        const box = h('div', { class: 'psec' }, kvRow('file_name', e.name), kvRow('total_space', e.total ? U.fmtSize(e.total) : ''), kvRow('free_space', e.total ? U.fmtSize(e.free) : ''), kvRow('used_space', e.total ? U.fmtSize(used) + ' (' + pct + '%)' : ''));
+        body.appendChild(box);
+        if (e.total) body.appendChild(h('div', { class: 'drivebar' }, h('div', { class: 'drivefill', style: 'width:' + pct + '%' })));
+        return;
+      }
+      const box = h('div', { class: 'psec' });
+      if (e.is_dir) {
+        body.appendChild(h('div', { class: 'propdrive' }, ui().icon('folder', 64)));
+        box.appendChild(kvRow('file_name', e.name)); box.appendChild(kvRow('file_type', t('folder'))); box.appendChild(kvRow('file_date', fmtDate(e.modified)));
+        body.appendChild(box);
+        return;
+      }
+      const ext = (e.ext || U.extname(e.path) || '').toLowerCase();
+      const img = h('img', { class: 'propthumb', src: PV.api.fileUrl(e.path), draggable: 'false' });
+      body.appendChild(img);
+      const dims = h('div', { class: 'v big' }, '—');
+      box.appendChild(kvRow('file_name', e.name)); box.appendChild(kvRow('file_size', e.size ? U.fmtSize(e.size) : '')); box.appendChild(kvRow('file_date', fmtDate(e.modified))); box.appendChild(kvRow('file_type', ext.toUpperCase()));
+      body.appendChild(box);
+      body.appendChild(ui().section(t('image_dims'), h('div', { class: 'kv' }, dims)));
+      const setDims = () => { if (seq === propsSeq && img.naturalWidth) dims.textContent = img.naturalWidth + ' × ' + img.naturalHeight; };
+      if (img.complete) setDims(); else img.addEventListener('load', setDims);
+      return;
+    }
+    PV.tools.propsBody(body, state.cur);
   }
   A.renderMenu = renderMenu;
 
@@ -461,7 +479,8 @@
   };
 
   function initToolbarTitles() {
-    $('btnundo').title = t('undo'); $('btnredo').title = t('redo'); $('btnsave').title = t('save'); $('btnadd').title = t('open_image');
+    if (A.initTopButtons) A.initTopButtons();
+    $('btnadd').title = t('open_image');
   }
 
   // ======================= keyboard =======================
@@ -516,6 +535,20 @@
     $('emptytext').textContent = t('empty_view');
     $('emptybtn').addEventListener('click', actions.open);
     $('btnadd').addEventListener('click', actions.open);
+    const topIcon = (id, ic, key, label) => { const b = $(id); b.innerHTML = ''; b.appendChild(ui().icon(ic, 20)); if (label) b.appendChild(h('span', null, t(key))); b.title = t(key); };
+    A.initTopButtons = () => {
+      topIcon('btnimport', 'download', 'menu_import', true); topIcon('btnexport', 'upload', 'menu_export', true);
+      topIcon('btnsave', 'save', 'save'); topIcon('btnredo', 'redo', 'redo'); topIcon('btnundo', 'undo', 'undo');
+      topIcon('btnprint', 'print', 'menu_print'); topIcon('btnsettings', 'settings', 'menu_settings'); topIcon('btnhelp', 'help', 'menu_help');
+    };
+    A.initTopButtons();
+    $('btnimport').addEventListener('click', () => menuAction('explore_pc'));
+    $('btnexport').addEventListener('click', () => menuAction('export'));
+    $('btnprint').addEventListener('click', () => PV.panels.printNow());
+    $('btnsettings').addEventListener('click', () => menuAction('settings'));
+    $('btnhelp').addEventListener('click', () => menuAction('help'));
+    PV.bus.on('browsesel', () => { if (state.mode === 'browse') renderMenu(); });
+    PV.bus.on('browsechanged', () => { if (state.mode === 'browse') renderMenu(); });
     $('btnundo').addEventListener('click', actions.undo);
     $('btnredo').addEventListener('click', actions.redo);
     $('btnsave').addEventListener('click', () => A.save());
@@ -526,11 +559,12 @@
     $('fsexit').addEventListener('click', () => A.toggleFullscreen(false));
     $('viewarea').addEventListener('mousemove', () => { if ($('app').classList.contains('fs')) showFsBar(); });
 
-    PV.bus.on('history', (d) => { if (d === state.cur) { updateHistoryButtons(); renderTabs(); updateTitle(); } });
+    PV.bus.on('history', (d) => { if (d === state.cur) { updateHistoryButtons(); renderTabs(); updateTitle(); if (state.mode !== 'browse') renderMenu(); } });
     PV.bus.on('docchanged', (d) => {
       if (d !== state.cur) return;
       if (d.fit) PV.viewer.fitToWindow(d); else PV.viewer.constrain(d);
       PV.tools.select(state.tool);
+      if (state.mode !== 'browse') renderMenu();
     });
     PV.bus.on('selchanged', () => { PV.tools.refreshPanel(); });
     PV.bus.on('objupdated', () => { PV.tools.refreshPanel(); });

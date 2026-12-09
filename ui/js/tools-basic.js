@@ -11,10 +11,8 @@
   const stripQuotes = (s) => String(s).replace(/^"+|"+$/g, '').replace(/",\s*"/g, ', ');
   const TYPE_NAMES = { jpg: 'JPEG', jpeg: 'JPEG', jpe: 'JPEG', jfif: 'JPEG', png: 'PNG', gif: 'GIF', bmp: 'BMP', webp: 'WEBP', ico: 'ICO', avif: 'AVIF' };
 
-  T.register({
-    id: 'props', icon: 'info', title: 'tool_props', cursor: 'grab',
-    panel(body) {
-      const d = doc();
+  T.propsBody = function (body, d) {
+    {
       if (!d) { body.appendChild(h('div', { class: 'empty' }, t('no_image'))); return; }
       const thumb = U.makeCanvas(1, 1);
       const sc = Math.min(260 / d.w, 160 / d.h, 1);
@@ -53,10 +51,10 @@
             list.map((e) => h('div', { class: 'kv small' }, h('div', { class: 'k' }, e.tag), h('div', { class: 'v' }, stripQuotes(e.value)))));
           exifBox.appendChild(det);
         };
-        if (d.exif) show(d.exif); else PV.api.readExif(d.path).then((l) => { d.exif = l; if (PV.state.cur === d && PV.state.tool === 'props') show(l); });
+        if (d.exif) show(d.exif); else PV.api.readExif(d.path).then((l) => { d.exif = l; if (body.isConnected) show(l); });
       } else exifBox.appendChild(h('div', { class: 'hint' }, t('no_exif')));
-    },
-  });
+    }
+  };
 
   // ======================= Size =======================
   const PRESETS = [

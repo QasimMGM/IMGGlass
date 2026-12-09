@@ -22,6 +22,8 @@ struct DirEntryInfo {
 struct DriveInfo {
     path: String,
     name: String,
+    total: u64,
+    free: u64,
 }
 
 #[derive(Serialize)]
@@ -61,15 +63,26 @@ fn drives_impl() -> Vec<DriveInfo> {
     #[link(name = "kernel32")]
     extern "system" {
         fn GetLogicalDrives() -> u32;
+        fn GetDiskFreeSpaceExW(dir: *const u16, avail: *mut u64, total: *mut u64, free: *mut u64) -> i32;
     }
     let mask = unsafe { GetLogicalDrives() };
     let mut v = Vec::new();
     for i in 0..26u32 {
         if mask & (1 << i) != 0 {
             let letter = (b'A' + i as u8) as char;
+            let root = format!("{}:\\", letter);
+            let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
+            let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
+            let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, &mut total, &mut free) };
+            if ok == 0 {
+                total = 0;
+                avail = 0;
+            }
             v.push(DriveInfo {
-                path: format!("{}:\\", letter),
+                path: root,
                 name: format!("{}:", letter),
+                total,
+                free: avail,
             });
         }
     }
@@ -81,6 +94,8 @@ fn drives_impl() -> Vec<DriveInfo> {
     vec![DriveInfo {
         path: "/".to_string(),
         name: "/".to_string(),
+        total: 0,
+        free: 0,
     }]
 }
 
@@ -107,7 +122,6 @@ fn run_ps_blocking(script: String, args: Vec<String>) -> Result<String, String> 
     let src: &str = match script.as_str() {
         "ocr" => include_str!("../scripts/ocr.ps1"),
         "capture" => include_str!("../scripts/capture.ps1"),
-        "wia" => include_str!("../scripts/wia.ps1"),
         "download" => include_str!("../scripts/download.ps1"),
         _ => return Err("unknown script".to_string()),
     };

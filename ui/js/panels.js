@@ -10,110 +10,27 @@
   const CFG = window.PV_CONFIG || {};
 
   // ======================= Print =======================
-  const PAPERS = { a4: [210, 297], a5: [148, 210], a3: [297, 420], letter: [215.9, 279.4], legal: [215.9, 355.6], '10x15': [100, 150], '13x18': [130, 180], '4x6': [101.6, 152.4], '5x7': [127, 177.8] };
-
-  function pageCells(pw, ph, o, count) {
-    const m = o.margin;
-    let cols = 1, rows = 1;
-    const portrait = ph >= pw;
-    if (o.perPage === 2) { cols = portrait ? 1 : 2; rows = portrait ? 2 : 1; }
-    else if (o.perPage === 4) { cols = 2; rows = 2; }
-    else if (o.perPage === 6) { cols = portrait ? 2 : 3; rows = portrait ? 3 : 2; }
-    else if (o.perPage === 9) { cols = 3; rows = 3; }
-    const gap = o.perPage > 1 ? 4 : 0;
-    const cw = (pw - 2 * m - gap * (cols - 1)) / cols, ch = (ph - 2 * m - gap * (rows - 1)) / rows;
-    const cells = [];
-    for (let i = 0; i < Math.min(count, cols * rows); i++) cells.push({ x: m + (i % cols) * (cw + gap), y: m + Math.floor(i / cols) * (ch + gap), w: cw, h: ch });
-    return cells;
-  }
-
-  P.printPanel = () => {
-    const root = h('div', { class: 'panelcol wide' });
+  // Opens the normal Windows print dialog for the current picture (no own print screen)
+  P.printNow = async () => {
     const d = PV.state.cur;
-    const o = { paper: 'a4', orient: 'auto', fit: 'fit', margin: 10, copies: 1, perPage: 1 };
-    const list = PV.exporter.imageList(d ? [{ id: d.id, name: d.name, canvas: d.composite() }] : [], () => draw());
-    const preview = h('div', { class: 'paperprev' });
-    const pageDims = (first) => {
-      let [w, hh] = PAPERS[o.paper];
-      const land = o.orient === 'landscape' || (o.orient === 'auto' && first && first.canvas && first.canvas.width > first.canvas.height);
-      if (o.orient === 'portrait') return [w, hh];
-      return land ? [hh, w] : [w, hh];
-    };
-    const imgSrc = new Map();
-    function draw() {
-      preview.innerHTML = '';
-      if (!list.items.length) return;
-      const per = o.perPage;
-      const [pw, ph] = pageDims(list.items[0]);
-      const k = Math.min(300 / pw, 380 / ph);
-      const pages = Math.ceil(list.items.length / per);
-      for (let pg = 0; pg < Math.min(pages, 3); pg++) {
-        const sheet = h('div', { class: 'sheet', style: { width: pw * k + 'px', height: ph * k + 'px' } });
-        const its = list.items.slice(pg * per, pg * per + per);
-        pageCells(pw, ph, o, its.length).forEach((c, i) => {
-          const it = its[i];
-          const box = h('div', { class: 'cell', style: { left: c.x * k + 'px', top: c.y * k + 'px', width: c.w * k + 'px', height: c.h * k + 'px' } });
-          const src = it.path ? PV.api.fileUrl(it.path) : (imgSrc.get(it.id) || (() => { const u = U.resizeCanvas(it.canvas, Math.min(600, it.canvas.width), Math.min(600, it.canvas.width) * it.canvas.height / it.canvas.width).toDataURL('image/jpeg', 0.8); imgSrc.set(it.id, u); return u; })());
-          box.appendChild(h('img', { src, style: { objectFit: o.fit === 'fit' ? 'contain' : o.fit === 'fill' ? 'cover' : 'fill' } }));
-          sheet.appendChild(box);
-        });
-        preview.appendChild(sheet);
-      }
-      if (pages > 3) preview.appendChild(h('div', { class: 'hint' }, t('more_pages', pages - 3)));
-    }
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('images_to_print')), list.el));
-    const re = () => draw();
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('print_settings')),
-      ui().select({ label: t('paper'), value: o.paper, onChange: (v) => { o.paper = v; re(); }, options: Object.keys(PAPERS).map((k) => ({ v: k, l: k === '4x6' ? '4×6 in' : k === '5x7' ? '5×7 in' : k === '10x15' ? '10×15 cm' : k === '13x18' ? '13×18 cm' : k.toUpperCase() })) }).el,
-      ui().select({ label: t('orientation'), value: o.orient, onChange: (v) => { o.orient = v; re(); }, options: [{ v: 'auto', l: t('auto') }, { v: 'portrait', l: t('portrait') }, { v: 'landscape', l: t('landscape') }] }).el,
-      ui().select({ label: t('fit_mode'), value: o.fit, onChange: (v) => { o.fit = v; re(); }, options: [{ v: 'fit', l: t('fit_contain') }, { v: 'fill', l: t('fit_cover') }, { v: 'stretch', l: t('fit_stretch') }] }).el,
-      ui().select({ label: t('per_page'), value: o.perPage, onChange: (v) => { o.perPage = +v; re(); }, options: [1, 2, 4, 6, 9].map((n) => ({ v: n, l: String(n) })) }).el,
-      ui().slider({ label: t('margin_mm'), min: 0, max: 40, value: o.margin, unit: 'mm', onInput: (v) => { o.margin = v; re(); } }).el,
-      ui().num({ label: t('copies'), value: o.copies, min: 1, max: 99, onChange: (v) => { o.copies = Math.max(1, v || 1); } }).el));
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('preview')), preview));
-    root.appendChild(h('div', { class: 'hint' }, t('print_hint')));
-    root.appendChild(h('div', { class: 'applyrow' }, ui().btn({
-      label: t('print'), icon: 'print', cls: 'primary', onClick: async () => {
-        if (!list.items.length) { PV.ui.toast(t('list_empty')); return; }
-        await doPrint(list.items, o, pageDims);
-      },
-    })));
-    draw();
-    return root;
-  };
-
-  async function doPrint(items, o, pageDims) {
-    const urls = [];
-    const root = h('div', { id: 'printroot' });
-    const [pw, ph] = pageDims(items[0]);
-    const per = o.perPage;
-    const pages = [];
-    for (let i = 0; i < items.length; i += per) pages.push(items.slice(i, i + per));
-    const srcOf = async (it) => {
-      const cv = it.canvas || (await PV.api.loadCanvas(it.path)).canvas;
-      const k = Math.min(1, 3200 / Math.max(cv.width, cv.height));
-      const c = k < 1 ? U.resizeCanvas(cv, cv.width * k, cv.height * k) : cv;
-      const blob = await U.canvasToBlob(U.flattenOn(c, '#ffffff'), 'image/jpeg', 0.95);
-      const u = URL.createObjectURL(blob); urls.push(u); return u;
-    };
-    for (const group of pages) {
-      const page = h('div', { class: 'ppage', style: { width: pw + 'mm', height: ph + 'mm' } });
-      const cells = pageCells(pw, ph, o, group.length);
-      for (let i = 0; i < group.length; i++) {
-        const c = cells[i];
-        page.appendChild(h('img', { src: await srcOf(group[i]), style: { position: 'absolute', left: c.x + 'mm', top: c.y + 'mm', width: c.w + 'mm', height: c.h + 'mm', objectFit: o.fit === 'fit' ? 'contain' : o.fit === 'fill' ? 'cover' : 'fill' } }));
-      }
-      for (let n = 0; n < o.copies; n++) root.appendChild(n === 0 ? page : page.cloneNode(true));
-    }
-    const style = h('style', null, `@page { size: ${pw}mm ${ph}mm; margin: 0; }`);
+    if (!d) { PV.ui.toast(t('no_image')); return; }
+    const cv = d.composite();
+    const k = Math.min(1, 3200 / Math.max(cv.width, cv.height));
+    const c = k < 1 ? U.resizeCanvas(cv, cv.width * k, cv.height * k) : cv;
+    const blob = await U.canvasToBlob(U.flattenOn(c, '#ffffff'), 'image/jpeg', 0.95);
+    const url = URL.createObjectURL(blob);
+    const root = h('div', { id: 'printroot' }, h('img', { src: url, style: { display: 'block', width: '100%', height: '100vh', objectFit: 'contain' } }));
+    const style = h('style', null, '@page { margin: 8mm; }');
     document.head.appendChild(style);
     document.body.appendChild(root);
     document.body.classList.add('printing');
-    const cleanup = () => { document.body.classList.remove('printing'); root.remove(); style.remove(); urls.forEach((u) => URL.revokeObjectURL(u)); window.removeEventListener('afterprint', cleanup); };
+    const cleanup = () => { document.body.classList.remove('printing'); root.remove(); style.remove(); URL.revokeObjectURL(url); window.removeEventListener('afterprint', cleanup); };
     window.addEventListener('afterprint', cleanup);
-    setTimeout(() => { try { window.print(); } catch (e) { PV.ui.message(String(e)); cleanup(); } }, 250);
+    const img = root.firstChild;
+    const go = () => setTimeout(() => { try { window.print(); } catch (e) { PV.ui.message(String(e)); cleanup(); } }, 150);
+    if (img.complete) go(); else img.addEventListener('load', go);
     setTimeout(cleanup, 180000);
-  }
+  };
 
   // ======================= Settings =======================
   const THEMES = [['dark', 'theme_dark'], ['midnight', 'theme_midnight'], ['light', 'theme_light'], ['black', 'theme_black']];
@@ -137,21 +54,17 @@
       }).el,
       h('div', { class: 'hint' }, t('undo_limit_hint'))));
 
-    const lab = (key, label) => ui().check({ label: t(label), value: D[key], onChange: (v) => { S().set(key, v); PV.app.applyLabels(); } }).el;
-    pages.gen.appendChild(sec('set_names', h('div', { class: 'hint' }, t('names_hint')),
-      lab('labelsMenu', 'names_menu'), lab('labelsRail', 'names_rail'), lab('labelsViewBar', 'names_viewbar'), lab('labelsBrowseBar', 'names_browsebar')));
-
     pages.gen.appendChild(sec('set_browsing',
-      ui().select({
-        label: t('start_location'), value: D.startLocation, onChange: (v) => S().set('startLocation', v),
-        options: [{ v: 'pc', l: t('this_pc') }, { v: 'documents', l: t('documents') }, { v: 'pictures', l: t('pictures') }, { v: 'last', l: t('last_location') }],
-      }).el,
       ui().select({
         label: t('default_view'), value: D.viewMode, onChange: (v) => { S().set('viewMode', v); },
         options: [{ v: 'thumbs', l: t('view_thumbs') }, { v: 'list', l: t('view_list') }, { v: 'details', l: t('view_details') }],
       }).el,
       ui().slider({ label: t('thumb_size'), min: 80, max: 260, value: D.thumbSize, unit: 'px', onChange: (v) => S().set('thumbSize', v) }).el,
       ui().slider({ label: t('slide_seconds'), min: 1, max: 30, value: D.slideSeconds, unit: 's', onChange: (v) => S().set('slideSeconds', v) }).el));
+
+    pages.gen.appendChild(sec('screen_capture',
+      ui().slider({ label: t('delay_seconds'), min: 0, max: 10, value: D.capDelay || 0, unit: 's', onChange: (v) => S().set('capDelay', v) }).el,
+      ui().check({ label: t('hide_app_capture'), value: D.capHide !== false, onChange: (v) => S().set('capHide', v) }).el));
 
     const dirRow = (key, label) => {
       const lab = h('div', { class: 'folderlbl', dir: 'ltr' }, D.exportDirs[key] || t('not_set'));

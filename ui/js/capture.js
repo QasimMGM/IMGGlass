@@ -1,4 +1,4 @@
-// Screen capture (full, region, window, part of window, scrolling) and scanner / camera import.
+// Screen capture (full, region, window, part of window, scrolling).
 // Uses small Windows PowerShell helper scripts started by the Rust side.
 (function () {
   const U = PV.util;
@@ -7,7 +7,8 @@
   const ui = () => PV.ui;
   const C = {};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const st = { mode: 'full', delay: 0, hide: true };
+  const st = { mode: 'full', get delay() { return PV.settings.data.capDelay || 0; }, get hide() { return PV.settings.data.capHide !== false; } };
+  C.modes = [['full', 'screen', 'cap_full'], ['desktop', 'image', 'cap_desktop'], ['region', 'select', 'cap_region'], ['window', 'pc', 'cap_window'], ['windowpart', 'crop', 'cap_windowpart'], ['scroll', 'movedown', 'cap_scroll']];
 
   const needWindows = () => { if (!PV.api.inTauri) { PV.ui.message(t('windows_only')); return false; } return true; };
 
@@ -293,35 +294,8 @@
     }
   }
 
-  C.panel = () => {
-    const root = h('div', { class: 'panelcol' });
-    const modes = [['full', 'screen', 'cap_full'], ['desktop', 'image', 'cap_desktop'], ['region', 'select', 'cap_region'], ['window', 'pc', 'cap_window'], ['windowpart', 'crop', 'cap_windowpart'], ['scroll', 'movedown', 'cap_scroll']];
-    const box = h('div', { class: 'capmodes' }, modes.map(([id, icon, key]) => h('button', {
-      type: 'button', class: 'capmode' + (st.mode === id ? ' on' : ''), onclick: (e) => { st.mode = id; box.querySelectorAll('.capmode').forEach((b) => b.classList.remove('on')); e.currentTarget.classList.add('on'); hint.textContent = t(key + '_hint'); },
-    }, ui().icon(icon, 28), h('span', null, t(key)))));
-    const hint = h('div', { class: 'hint' }, t('cap_' + (st.mode === 'windowpart' ? 'windowpart' : st.mode) + '_hint'));
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('capture_type')), box, hint));
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('options')),
-      ui().slider({ label: t('delay_seconds'), min: 0, max: 10, value: st.delay, unit: 's', onInput: (v) => { st.delay = v; } }).el,
-      ui().check({ label: t('hide_app_capture'), value: st.hide, onChange: (v) => { st.hide = v; } }).el));
-    root.appendChild(h('div', { class: 'applyrow' }, ui().btn({ label: t('take_capture'), icon: 'camera', cls: 'primary', onClick: run })));
-    if (!PV.api.inTauri) root.appendChild(h('div', { class: 'hint' }, t('windows_only')));
-    return root;
-  };
-
-  // ---------- scanner / camera ----------
-  C.importFrom = async (kind) => {
-    if (!needWindows()) return;
-    try {
-      const dest = U.join(await PV.api.tempDir(), 'pv_scan_' + Date.now());
-      const r = await PV.api.runPs('wia', [kind, dest]);
-      if (r === 'CANCEL') return;
-      if (r.startsWith('ERROR:')) { PV.ui.message(t(kind === 'camera' ? 'camera_failed' : 'scanner_failed') + '\n' + r.replace(/^ERROR:\s*/, '')); return; }
-      const path = r.split('|')[1];
-      const { canvas } = await PV.api.loadCanvas(path);
-      PV.app.openCanvas(canvas, t(kind === 'camera' ? 'camera_name' : 'scan_name'));
-    } catch (e) { PV.ui.message(String(e.message || e)); }
-  };
+  // starts a capture immediately in the given mode
+  C.run = (mode) => { st.mode = mode; return run(); };
 
   C._stitch = stitch;
   PV.capture = C;

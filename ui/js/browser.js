@@ -36,7 +36,7 @@
   // ---------- navigation ----------
   B.go = async (path, push = true) => {
     const id = ++B.loadId;
-    B.sel.clear(); B.anchor = null;
+    B.sel.clear(); B.anchor = null; B.rootSel = null;
     if (path === '') {
       B.drives = await PV.api.listDrives();
       if (id !== B.loadId) return;
@@ -110,7 +110,10 @@
     document.querySelectorAll('#browsearea .item').forEach((el) => el.classList.toggle('sel', B.sel.has(el.dataset.path)));
     const c = document.getElementById('selcount');
     if (c) c.textContent = B.sel.size ? t('n_selected', B.sel.size) : t('n_items', B.visible().length);
+    PV.bus.emit('browsesel');
   };
+
+  B.openPathItem = (it) => PV.app.openFromBrowser(it.path);
 
   B.open = (e) => {
     if (e.is_dir) B.go(e.path);
@@ -257,16 +260,27 @@
     if (!B.path) {
       const r = rootItems();
       box.className = 'items thumbs root';
-      const mk = (title, list, driveStyle) => {
+      const pick = (it, ev) => { box.querySelectorAll('.rootitem.sel').forEach((x) => x.classList.remove('sel')); ev.currentTarget.classList.add('sel'); B.rootSel = it; PV.bus.emit('browsesel'); };
+      const mk = (title, list, iconFn, extra) => {
         if (!list.length) return;
         box.appendChild(h('div', { class: 'groupt' }, title));
         const grid = h('div', { class: 'groupgrid' });
-        list.forEach((it) => grid.appendChild(h('button', { type: 'button', class: 'item rootitem', onclick: (ev) => { box.querySelectorAll('.rootitem.sel').forEach((x) => x.classList.remove('sel')); ev.currentTarget.classList.add('sel'); }, ondblclick: () => B.go(it.path) },
-          h('div', { class: 'ico big' }, ui().icon(driveStyle ? 'drive' : it.icon, 44)), h('div', { class: 'nm' }, it.name))));
+        list.forEach((it) => grid.appendChild(h('button', { type: 'button', class: 'item rootitem', title: it.path || it.name, onclick: (ev) => pick(it, ev), ondblclick: () => (it.file ? B.openPathItem(it) : B.go(it.path)) },
+          iconFn(it), h('div', { class: 'nm' }, it.name))));
         box.appendChild(grid);
       };
-      mk(t('quick_access'), r.quick, false);
-      mk(t('drives'), r.drives.map((d) => ({ name: d.name, path: d.path })), true);
+      const big = (name) => () => h('div', { class: 'ico big' }, ui().icon(name, 44));
+      const favs = PV.settings.data.favFolders.map((p) => ({ name: U.basename(p) || p, path: p, is_dir: true, fav: true }))
+        .concat(Array.from(PV.settings.favImages || []).map((p) => ({ name: U.basename(p), path: p, file: true, ext: U.extname(p), fav: true })));
+      // favourites follow the quick-access folders in the same section
+      mk(t('quick_access'), r.quick.concat(favs), (it) => (it.file ? h('img', { class: 'thumbimg favthumb', src: PV.api.fileUrl(it.path), loading: 'lazy', draggable: 'false' }) : h('div', { class: 'ico big' }, ui().icon(it.icon || 'folder', 44))));
+      mk(t('drives'), r.drives.map((d) => ({ name: d.name, path: d.path, drive: true, total: d.total, free: d.free })), big('drive'));
+      // screen capture: each button takes the picture right away
+      box.appendChild(h('div', { class: 'groupt' }, t('screen_capture')));
+      const cg = h('div', { class: 'groupgrid' });
+      PV.capture.modes.forEach(([id, ic, key]) => cg.appendChild(h('button', { type: 'button', class: 'item rootitem capitem', title: t(key + '_hint'), onclick: () => PV.capture.run(id) },
+        h('div', { class: 'ico big' }, ui().icon(ic, 40)), h('div', { class: 'nm' }, t(key)))));
+      box.appendChild(cg);
       B.updateSelectionUI();
       return;
     }

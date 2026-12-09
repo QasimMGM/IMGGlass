@@ -112,7 +112,7 @@
   X.encode = async (canvas, state) => E.encode(X.applyResize(canvas, state.resize), state.fmt, state.opts);
 
   // ---------- image list (batch / merge / print) ----------
-  X.imageList = (initial, onChange) => {
+  X.imageList = (initial, onChange, onSelect) => {
     let items = initial.slice();
     const root = h('div', { class: 'imglist' });
     const listEl = h('div', { class: 'imglistbody' });
@@ -130,7 +130,7 @@
         let pic;
         if (it.path) pic = h('img', { class: 'lthumb', src: PV.api.fileUrl(it.path), loading: 'lazy' });
         else if (it.canvas) { pic = U.resizeCanvas(it.canvas, 56, Math.max(1, Math.round((56 * it.canvas.height) / it.canvas.width))); pic.className = 'lthumb'; }
-        const row = h('div', { class: 'limg', draggable: 'true' },
+        const row = h('div', { class: 'limg' + (api.sel === it ? ' sel' : ''), draggable: 'true', onclick: () => { api.sel = it; listEl.querySelectorAll('.limg').forEach((r) => r.classList.remove('sel')); row.classList.add('sel'); onSelect && onSelect(it); } },
           h('span', { class: 'drag' }, '⋮⋮'), pic, h('span', { class: 'lname', title: it.path || it.name }, it.name || U.basename(it.path)),
           ui().btn({ icon: 'moveup', cls: 'icononly', onClick: () => move(i, -1) }), ui().btn({ icon: 'movedown', cls: 'icononly', onClick: () => move(i, 1) }),
           ui().btn({ icon: 'close', cls: 'icononly', onClick: () => { items.splice(i, 1); render(); onChange && onChange(); } }));
@@ -187,122 +187,6 @@
     },
   });
 
-  // ---------- single image export ----------
-  X.exportPanel = () => {
-    const d = PV.state.cur;
-    const root = h('div', { class: 'panelcol' });
-    if (!d) { root.appendChild(h('div', { class: 'empty' }, t('no_image'))); return root; }
-    const state = X.newState('jpg');
-    const info = h('div', { class: 'estimate' });
-    const comp = d.composite();
-    let token = 0;
-    const estimate = U.debounce(async () => {
-      const my = ++token;
-      if (comp.width * comp.height > 30e6) { info.textContent = ''; return; }
-      info.textContent = t('estimating');
-      try {
-        const bytes = await X.encode(comp, state);
-        if (my === token) info.textContent = t('estimated_size') + ': ' + U.fmtSize(bytes.length);
-      } catch (e) { if (my === token) info.textContent = String(e.message || e); }
-    }, 450);
-    const opts = X.optionsUI(state, estimate);
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('export_image')), h('div', { class: 'kv' }, h('div', { class: 'k' }, t('image_dims') + ':'), h('div', { class: 'v' }, `${comp.width} × ${comp.height}`)), opts.el));
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('resize')), X.resizeUI(state, estimate)));
-    root.appendChild(info);
-    const cfg = { dir: PV.settings.data.exportDirs.single || '', last: '' };
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('output_folder')), folderRow('single', () => cfg.dir, (v) => { cfg.dir = v; })));
-    root.appendChild(h('div', { class: 'applyrow' }, ui().btn({
-      label: t('export'), icon: 'export', cls: 'primary', onClick: async () => {
-        const f = E.format(state.fmt);
-        const stem = d.path ? U.stem(d.path) : d.name.replace(/\.[^.]+$/, '');
-        let path;
-        if (cfg.dir) path = await X.uniquePath(cfg.dir, stem, f.ext);
-        else {
-          const dir0 = d.path ? U.dirname(d.path) : '';
-          path = await PV.api.saveDialog({ defaultPath: dir0 ? U.join(dir0, stem + '.' + f.ext) : stem + '.' + f.ext, ext: f.ext });
-          if (!path) return;
-        }
-        try {
-          const bytes = await X.encode(comp, state);
-          await PV.api.writeBytes(path, bytes);
-          cfg.last = U.dirname(path);
-          PV.ui.toast(t('exported_to', U.basename(path)), 3500);
-        } catch (e) { PV.ui.message(t('export_failed') + '\n' + String(e.message || e)); }
-      },
-    }), openFolderBtn(() => cfg.dir || cfg.last || (d.path ? U.dirname(d.path) : ''))));
-    estimate();
-    return root;
-  };
-
-  // ---------- batch export ----------
-  X.batchPanel = (initialPaths) => {
-    const root = h('div', { class: 'panelcol' });
-    const state = X.newState('jpg');
-    const cfg = { dir: PV.settings.data.exportDirs.batch || '', naming: 'same', text: '', start: 1, onePdf: false };
-    const list = X.imageList((initialPaths || []).map((p) => ({ path: p, name: U.basename(p) })));
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('files_to_export')), list.el));
-    const opts = X.optionsUI(state, () => syncPdf());
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('settings')), opts.el, X.resizeUI(state)));
-    const pdfChk = ui().check({ label: t('one_pdf'), value: cfg.onePdf, onChange: (v) => { cfg.onePdf = v; } });
-    const syncPdf = () => { pdfChk.el.style.display = state.fmt === 'pdf' ? '' : 'none'; };
-    syncPdf();
-    const naming = ui().select({
-      label: t('naming'), value: cfg.naming, onChange: (v) => { cfg.naming = v; txt.el.style.display = v === 'same' ? 'none' : ''; },
-      options: [{ v: 'same', l: t('name_same') }, { v: 'prefix', l: t('name_prefix') }, { v: 'suffix', l: t('name_suffix') }, { v: 'numbered', l: t('name_numbered') }],
-    });
-    const txt = ui().text({ label: t('naming_text'), value: cfg.text, onInput: (v) => { cfg.text = v; } });
-    txt.el.style.display = 'none';
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('output')), pdfChk.el, naming.el, txt.el,
-      h('div', { class: 'flabel' }, t('output_folder')), folderRow('batch', () => cfg.dir, (d) => { cfg.dir = d; })));
-    const prog = ui().progress();
-    const result = h('div', { class: 'hint' });
-    let running = false, cancel = false;
-    const runBtn = ui().btn({ label: t('export'), icon: 'export', cls: 'primary', onClick: run });
-    const cancelBtn = ui().btn({ label: t('cancel'), onClick: () => { cancel = true; } });
-    cancelBtn.style.display = 'none';
-    root.appendChild(h('div', { class: 'psec' }, prog.el, result, h('div', { class: 'applyrow' }, runBtn, openFolderBtn(() => cfg.dir), cancelBtn)));
-
-    async function run() {
-      if (running) return;
-      const items = list.items;
-      if (!items.length) { PV.ui.toast(t('list_empty')); return; }
-      let dir = cfg.dir;
-      if (!dir) { dir = await PV.api.pickFolder(); if (!dir) return; cfg.dir = dir; }
-      running = true; cancel = false; runBtn.disabled = true; cancelBtn.style.display = '';
-      const f = E.format(state.fmt);
-      let used = new Set();
-      try { (await PV.api.listDir(dir)).forEach((e) => used.add(e.name.toLowerCase())); } catch (e) { /* new folder */ }
-      const uniqueName = (stem) => {
-        let name = stem + '.' + f.ext, n = 1;
-        while (used.has(name.toLowerCase())) { n++; name = `${stem} (${n}).${f.ext}`; }
-        used.add(name.toLowerCase());
-        return name;
-      };
-      let ok = 0, fail = 0;
-      const pdfPages = [];
-      for (let i = 0; i < items.length && !cancel; i++) {
-        prog.set(i / items.length, `${i + 1} / ${items.length}  —  ${items[i].name}`);
-        await new Promise((r) => setTimeout(r, 5));
-        try {
-          const cv = X.applyResize(await loadItem(items[i]), state.resize);
-          if (state.fmt === 'pdf' && cfg.onePdf) { pdfPages.push(cv); ok++; continue; }
-          const stem0 = U.stem(items[i].name);
-          const stem = cfg.naming === 'prefix' ? cfg.text + stem0 : cfg.naming === 'suffix' ? stem0 + cfg.text : cfg.naming === 'numbered' ? (cfg.text || 'image') + '_' + String(cfg.start + i).padStart(3, '0') : stem0;
-          const bytes = await E.encode(cv, state.fmt, state.opts);
-          await PV.api.writeBytes(U.join(dir, uniqueName(stem)), bytes);
-          ok++;
-        } catch (e) { fail++; console.warn(e); }
-      }
-      if (pdfPages.length && !cancel) {
-        try { const bytes = await E.pdf(pdfPages, state.opts); await PV.api.writeBytes(U.join(dir, uniqueName(U.stem(items[0].name) + '_all')), bytes); } catch (e) { fail++; ok = 0; }
-      }
-      prog.set(1, '');
-      result.textContent = (cancel ? t('cancelled') + ' — ' : '') + t('batch_done', ok, fail);
-      running = false; runBtn.disabled = false; cancelBtn.style.display = 'none';
-    }
-    return root;
-  };
-
   // ---------- merge ----------
   X.layoutMerge = (dims, o) => {
     const n = dims.length;
@@ -342,82 +226,180 @@
     });
   };
 
-  X.mergePanel = (initialPaths) => {
-    const root = h('div', { class: 'panelcol wide' });
-    const o = { layout: 'vertical', cols: 2, rows: 0, size: 'original', cw: 800, ch: 600, fit: 'contain', gap: 0, margin: 0, border: 0, borderColor: '#ffffff', bg: '#ffffff', maxSide: 8000 };
+  // ---------- unified export window: files + optional merge + output ----------
+  // opts: { paths: [..] files to add, merge: true to start with merging enabled }
+  X.exportWindow = (opts = {}) => {
+    const root = h('div', { class: 'exportwin' });
+    const left = h('div', { class: 'exleft' });
+    const right = h('div', { class: 'exright' });
+    root.appendChild(left); root.appendChild(right);
     const state = X.newState('jpg');
+    const o = { layout: 'vertical', cols: 2, rows: 0, size: 'original', cw: 800, ch: 600, fit: 'contain', gap: 0, margin: 0, border: 0, borderColor: '#ffffff', bg: '#ffffff', maxSide: 16000 };
+    const cfg = { merge: !!opts.merge, dirBatch: PV.settings.data.exportDirs.batch || '', dirMerge: PV.settings.data.exportDirs.merge || '', last: '', naming: 'same', text: '', start: 1, onePdf: false };
     const cache = new Map();
-    const list = X.imageList((initialPaths || []).map((p) => ({ path: p, name: U.basename(p) })), () => refresh());
     const preview = h('canvas', { class: 'mergeprev' });
     const info = h('div', { class: 'estimate' });
-    const getImgs = async () => { const out = []; for (const it of list.items) { const key = it.path || it.id; if (!cache.has(key)) cache.set(key, await loadItem(it)); out.push(cache.get(key)); } return out; };
+    const pvHint = h('div', { class: 'hint pad' });
+    right.appendChild(h('div', { class: 'ptitle' }, t('preview'))); right.appendChild(h('div', { class: 'exprev' }, preview, pvHint)); right.appendChild(info);
+
+    // open documents are added automatically
+    const docs = PV.state.docs.map((d, i) => ({ canvas: d.composite(), name: d.name, id: 'doc:' + i }));
+    const initial = docs.concat((opts.paths || []).map((p) => ({ path: p, name: U.basename(p) })));
     let tk = 0;
+    const drawBox = (cv, w, hgt, draw) => {
+      const k = Math.min(1, 900 / w, 640 / hgt);
+      cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(hgt * k));
+      const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); draw(g, k);
+    };
+    const getImgs = async () => { const out = []; for (const it of list.items) { const key = it.path || it.id; if (!cache.has(key)) cache.set(key, await loadItem(it)); out.push(cache.get(key)); } return out; };
     const refresh = U.debounce(async () => {
       const my = ++tk;
-      if (!list.items.length) { preview.width = preview.height = 1; info.textContent = ''; return; }
-      let imgs;
-      try { imgs = await getImgs(); } catch (e) { info.textContent = String(e.message || e); return; }
-      if (my !== tk) return;
-      const lay = X.layoutMerge(imgs.map((i) => ({ w: i.width, h: i.height })), o);
-      const k = Math.min(1, 560 / lay.W, 420 / lay.H);
-      preview.width = Math.max(1, Math.round(lay.W * k)); preview.height = Math.max(1, Math.round(lay.H * k));
-      const g = preview.getContext('2d');
-      g.clearRect(0, 0, preview.width, preview.height);
-      X.drawMerge(g, imgs, lay, o, k);
-      info.textContent = t('output_size') + ': ' + lay.W + ' × ' + lay.H + ' px';
+      pvHint.textContent = '';
+      if (!list.items.length) { preview.width = preview.height = 1; info.textContent = ''; pvHint.textContent = t('list_empty'); return; }
+      try {
+        if (cfg.merge) {
+          const imgs = await getImgs(); if (my !== tk) return;
+          const lay = X.layoutMerge(imgs.map((i) => ({ w: i.width, h: i.height })), o);
+          drawBox(preview, lay.W, lay.H, (g, k) => X.drawMerge(g, imgs, lay, o, k));
+          info.textContent = t('output_size') + ': ' + lay.W + ' × ' + lay.H + ' px';
+        } else {
+          const it = list.sel && list.items.includes(list.sel) ? list.sel : list.items[0];
+          const key = it.path || it.id; if (!cache.has(key)) cache.set(key, await loadItem(it)); if (my !== tk) return;
+          const im = cache.get(key);
+          drawBox(preview, im.width, im.height, (g, k) => g.drawImage(im, 0, 0, im.width * k, im.height * k));
+          info.textContent = (it.name || U.basename(it.path)) + ' — ' + im.width + ' × ' + im.height + ' px';
+        }
+      } catch (e) { info.textContent = String(e.message || e); }
     }, 120);
     const re = () => refresh();
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('files_to_merge')), list.el));
+    const list = X.imageList(initial, re, re);
+
+    left.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('files_to_export')), list.el));
+
+    // ----- merge section -----
+    const mergeBody = h('div', { class: 'mergebody' });
     const lay = ui().select({
       label: t('layout'), value: o.layout, onChange: (v) => { o.layout = v; gridBox.style.display = v === 'grid' ? '' : 'none'; re(); },
       options: [{ v: 'vertical', l: t('lay_vertical') }, { v: 'horizontal', l: t('lay_horizontal') }, { v: 'grid', l: t('lay_grid') }],
     });
     const gridBox = h('div', { style: { display: 'none' } }, ui().row(ui().num({ label: t('columns'), value: o.cols, min: 1, max: 20, onChange: (v) => { o.cols = v || 1; re(); } }).el, ui().num({ label: t('rows'), value: o.rows, min: 0, max: 50, onChange: (v) => { o.rows = v || 0; re(); } }).el));
     const customBox = h('div', { style: { display: 'none' } }, ui().row(ui().num({ label: t('width'), value: o.cw, min: 16, onChange: (v) => { o.cw = v || 16; re(); } }).el, ui().num({ label: t('height'), value: o.ch, min: 16, onChange: (v) => { o.ch = v || 16; re(); } }).el));
+    const fitSel = ui().select({ label: t('fit_mode'), value: o.fit, onChange: (v) => { o.fit = v; re(); }, options: [{ v: 'contain', l: t('fit_contain') }, { v: 'cover', l: t('fit_cover') }, { v: 'stretch', l: t('fit_stretch') }] });
+    fitSel.el.style.display = 'none';
     const size = ui().select({
       label: t('image_size'), value: o.size, onChange: (v) => { o.size = v; customBox.style.display = v === 'custom' ? '' : 'none'; fitSel.el.style.display = v === 'original' ? 'none' : ''; re(); },
       options: [{ v: 'original', l: t('size_original') }, { v: 'equal', l: t('size_equal') }, { v: 'custom', l: t('size_custom') }],
     });
-    const fitSel = ui().select({ label: t('fit_mode'), value: o.fit, onChange: (v) => { o.fit = v; re(); }, options: [{ v: 'contain', l: t('fit_contain') }, { v: 'cover', l: t('fit_cover') }, { v: 'stretch', l: t('fit_stretch') }] });
-    fitSel.el.style.display = 'none';
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('layout')), lay.el, gridBox, size.el, customBox, fitSel.el,
-      ui().slider({ label: t('spacing'), min: 0, max: 200, value: o.gap, unit: 'px', onInput: (v) => { o.gap = v; re(); } }).el,
-      ui().slider({ label: t('outer_margin'), min: 0, max: 200, value: o.margin, unit: 'px', onInput: (v) => { o.margin = v; re(); } }).el,
-      ui().slider({ label: t('frame'), min: 0, max: 40, value: o.border, unit: 'px', onInput: (v) => { o.border = v; re(); } }).el,
-      ui().color({ label: t('frame_color'), value: o.borderColor, onInput: (v) => { o.borderColor = v; re(); } }).el,
-      ui().select({ label: t('background'), value: o.bg === 'transparent' ? 'transparent' : 'color', options: [{ v: 'color', l: t('solid_color') }, { v: 'transparent', l: t('transparent') }], onChange: (v) => { o.bg = v === 'transparent' ? 'transparent' : '#ffffff'; re(); } }).el));
-    const opts = X.optionsUI(state);
-    const mcfg = { dir: PV.settings.data.exportDirs.merge || '', last: '' };
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('output_file')), opts.el, ui().num({ label: t('max_side'), value: o.maxSide, min: 500, max: 30000, onChange: (v) => { o.maxSide = v || 8000; } }).el,
-      h('div', { class: 'flabel' }, t('output_folder')), folderRow('merge', () => mcfg.dir, (v) => { mcfg.dir = v; })));
-    root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('preview')), h('div', { class: 'mergeprevwrap' }, preview), info));
+    mergeBody.appendChild(lay.el); mergeBody.appendChild(gridBox); mergeBody.appendChild(size.el); mergeBody.appendChild(customBox); mergeBody.appendChild(fitSel.el);
+    mergeBody.appendChild(ui().slider({ label: t('spacing'), min: 0, max: 200, value: o.gap, unit: 'px', onInput: (v) => { o.gap = v; re(); } }).el);
+    mergeBody.appendChild(ui().slider({ label: t('outer_margin'), min: 0, max: 200, value: o.margin, unit: 'px', onInput: (v) => { o.margin = v; re(); } }).el);
+    mergeBody.appendChild(ui().slider({ label: t('frame'), min: 0, max: 40, value: o.border, unit: 'px', onInput: (v) => { o.border = v; re(); } }).el);
+    mergeBody.appendChild(ui().color({ label: t('frame_color'), value: o.borderColor, onInput: (v) => { o.borderColor = v; re(); } }).el);
+    mergeBody.appendChild(ui().select({ label: t('background'), value: o.bg === 'transparent' ? 'transparent' : 'color', options: [{ v: 'color', l: t('solid_color') }, { v: 'transparent', l: t('transparent') }], onChange: (v) => { o.bg = v === 'transparent' ? 'transparent' : '#ffffff'; re(); } }).el);
+    const mergeChk = ui().check({ label: t('merge_enable'), value: cfg.merge, onChange: (v) => { cfg.merge = v; syncMerge(); re(); } });
+    left.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('merge_images')), mergeChk.el, mergeBody));
 
-    async function build() {
+    // ----- output section -----
+    const optsUI = X.optionsUI(state, () => syncPdf());
+    const pdfChk = ui().check({ label: t('one_pdf'), value: cfg.onePdf, onChange: (v) => { cfg.onePdf = v; } });
+    const syncPdf = () => { pdfChk.el.style.display = state.fmt === 'pdf' && !cfg.merge ? '' : 'none'; };
+    const naming = ui().select({
+      label: t('naming'), value: cfg.naming, onChange: (v) => { cfg.naming = v; txt.el.style.display = v === 'same' ? 'none' : ''; },
+      options: [{ v: 'same', l: t('name_same') }, { v: 'prefix', l: t('name_prefix') }, { v: 'suffix', l: t('name_suffix') }, { v: 'numbered', l: t('name_numbered') }],
+    });
+    const txt = ui().text({ label: t('naming_text'), value: cfg.text, onInput: (v) => { cfg.text = v; } });
+    txt.el.style.display = 'none';
+    const dirKey = () => (cfg.merge ? 'merge' : 'batch');
+    const dirHolder = h('div');
+    const renderDir = () => { dirHolder.innerHTML = ''; dirHolder.appendChild(folderRow(dirKey(), () => (cfg.merge ? cfg.dirMerge : cfg.dirBatch), (v) => { if (cfg.merge) cfg.dirMerge = v; else cfg.dirBatch = v; })); };
+    renderDir();
+    const syncMerge = () => { mergeBody.style.display = cfg.merge ? '' : 'none'; naming.el.style.display = cfg.merge ? 'none' : ''; if (cfg.merge) txt.el.style.display = 'none'; else txt.el.style.display = cfg.naming === 'same' ? 'none' : ''; syncPdf(); renderDir(); mergeBtn.style.display = cfg.merge ? '' : 'none'; };
+    left.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('output')), optsUI.el, X.resizeUI(state, () => {}), pdfChk.el, naming.el, txt.el,
+      h('div', { class: 'flabel' }, t('output_folder')), dirHolder));
+
+    const prog = ui().progress();
+    const result = h('div', { class: 'hint' });
+    let running = false, cancel = false;
+    const runBtn = ui().btn({ label: t('export'), icon: 'export', cls: 'primary', onClick: run });
+    const cancelBtn = ui().btn({ label: t('cancel'), onClick: () => { cancel = true; } });
+    cancelBtn.style.display = 'none';
+    const mergeBtn = ui().btn({ label: t('open_in_editor'), icon: 'image', onClick: async () => { if (list.items.length < 2) { PV.ui.toast(t('need_two')); return; } PV.app.openCanvas(await buildMerge(), t('merged_name')); } });
+    left.appendChild(h('div', { class: 'psec' }, prog.el, result, h('div', { class: 'applyrow' }, runBtn, openFolderBtn(() => (cfg.merge ? cfg.dirMerge : cfg.dirBatch) || cfg.last), mergeBtn, cancelBtn)));
+
+    async function buildMerge() {
       const imgs = await getImgs();
-      let lay2 = X.layoutMerge(imgs.map((i) => ({ w: i.width, h: i.height })), o);
+      const lay2 = X.layoutMerge(imgs.map((i) => ({ w: i.width, h: i.height })), o);
       const k = Math.min(1, o.maxSide / Math.max(lay2.W, lay2.H));
       const c = U.makeCanvas(lay2.W * k, lay2.H * k);
       X.drawMerge(c.getContext('2d'), imgs, lay2, o, k);
-      return c;
+      return X.applyResize(c, state.resize); // output size applies to the merged picture
     }
-    root.appendChild(h('div', { class: 'applyrow' },
-      ui().btn({
-        label: t('export'), icon: 'export', cls: 'primary', onClick: async () => {
-          if (list.items.length < 2) { PV.ui.toast(t('need_two')); return; }
-          const f = E.format(state.fmt);
+
+    async function run() {
+      if (running) return;
+      const items = list.items;
+      if (!items.length) { PV.ui.toast(t('list_empty')); return; }
+      const f = E.format(state.fmt);
+      running = true; cancel = false; runBtn.disabled = true;
+      try {
+        if (cfg.merge) {
+          if (items.length < 2) { PV.ui.toast(t('need_two')); return; }
           let path;
-          if (mcfg.dir) path = await X.uniquePath(mcfg.dir, 'merged', f.ext);
+          if (cfg.dirMerge) path = await X.uniquePath(cfg.dirMerge, 'merged', f.ext);
           else { path = await PV.api.saveDialog({ defaultPath: 'merged.' + f.ext, ext: f.ext }); if (!path) return; }
           try {
-            const c = await build();
-            await PV.api.writeBytes(path, await E.encode(c, state.fmt, state.opts));
-            mcfg.last = U.dirname(path);
+            await PV.api.writeBytes(path, await E.encode(await buildMerge(), state.fmt, state.opts));
+            cfg.last = U.dirname(path);
             PV.ui.toast(t('exported_to', U.basename(path)), 3500);
           } catch (e) { PV.ui.message(t('export_failed') + '\n' + String(e.message || e)); }
-        },
-      }),
-      openFolderBtn(() => mcfg.dir || mcfg.last),
-      ui().btn({ label: t('open_in_editor'), icon: 'image', onClick: async () => { if (list.items.length < 2) { PV.ui.toast(t('need_two')); return; } PV.app.openCanvas(await build(), t('merged_name')); } })));
+          return;
+        }
+        let dir = cfg.dirBatch;
+        if (items.length === 1 && !dir && state.fmt !== 'pdf' || (items.length === 1 && !dir)) {
+          const it = items[0], stem = U.stem(it.name || U.basename(it.path));
+          const dir0 = it.path ? U.dirname(it.path) : '';
+          const path = await PV.api.saveDialog({ defaultPath: dir0 ? U.join(dir0, stem + '.' + f.ext) : stem + '.' + f.ext, ext: f.ext });
+          if (!path) return;
+          try {
+            await PV.api.writeBytes(path, await X.encode(await loadItem(it), state));
+            cfg.last = U.dirname(path);
+            PV.ui.toast(t('exported_to', U.basename(path)), 3500);
+          } catch (e) { PV.ui.message(t('export_failed') + '\n' + String(e.message || e)); }
+          return;
+        }
+        if (!dir) { dir = await PV.api.pickFolder(); if (!dir) return; cfg.dirBatch = dir; renderDir(); }
+        cancelBtn.style.display = '';
+        const used = new Set();
+        try { (await PV.api.listDir(dir)).forEach((e) => used.add(e.name.toLowerCase())); } catch (e) { /* new folder */ }
+        const uniqueName = (stem) => {
+          let name = stem + '.' + f.ext, n = 1;
+          while (used.has(name.toLowerCase())) { n++; name = `${stem} (${n}).${f.ext}`; }
+          used.add(name.toLowerCase());
+          return name;
+        };
+        let ok = 0, fail = 0;
+        const pdfPages = [];
+        for (let i = 0; i < items.length && !cancel; i++) {
+          prog.set(i / items.length, `${i + 1} / ${items.length}  —  ${items[i].name}`);
+          await new Promise((r) => setTimeout(r, 5));
+          try {
+            const cv = X.applyResize(await loadItem(items[i]), state.resize);
+            if (state.fmt === 'pdf' && cfg.onePdf) { pdfPages.push(cv); ok++; continue; }
+            const stem0 = U.stem(items[i].name || U.basename(items[i].path));
+            const stem = cfg.naming === 'prefix' ? cfg.text + stem0 : cfg.naming === 'suffix' ? stem0 + cfg.text : cfg.naming === 'numbered' ? (cfg.text || 'image') + '_' + String(cfg.start + i).padStart(3, '0') : stem0;
+            await PV.api.writeBytes(U.join(dir, uniqueName(stem)), await E.encode(cv, state.fmt, state.opts));
+            ok++;
+          } catch (e) { fail++; console.warn(e); }
+        }
+        if (pdfPages.length && !cancel) {
+          try { await PV.api.writeBytes(U.join(dir, uniqueName(U.stem(items[0].name || 'images') + '_all')), await E.pdf(pdfPages, state.opts)); } catch (e) { fail++; ok = 0; }
+        }
+        cfg.last = dir;
+        prog.set(1, '');
+        result.textContent = (cancel ? t('cancelled') + ' — ' : '') + t('batch_done', ok, fail);
+      } finally { running = false; runBtn.disabled = false; cancelBtn.style.display = 'none'; }
+    }
+    syncMerge();
     refresh();
     return root;
   };

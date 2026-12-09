@@ -327,7 +327,7 @@
     const tool = PV.tools.current();
     if (tool && tool.dblClick) { tool.dblClick(V.toImage(e), e); return; }
     if (PV.oe && doc() && doc().objects.length && PV.oe.dblClick(V.toImage(e), e)) return;
-    if (!tool || PV.state.tool === 'props') PV.app.setMode('browse');
+    if (!tool) PV.app.setMode('browse');
   }
 
   PV.viewer = V;
