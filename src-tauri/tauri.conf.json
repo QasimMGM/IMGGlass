@@ -41,7 +41,7 @@
     "shortDescription": "IMGGlass",
     "fileAssociations": [
       {
-        "ext": ["jpg", "jpeg", "jfif", "png", "gif", "bmp", "webp", "ico", "avif"],
+        "ext": ["jpg", "jpeg", "jfif", "png", "gif", "bmp", "webp", "ico", "avif", "tif", "tiff", "svg", "heic", "heif"],
         "name": "Image",
         "description": "Image file",
         "role": "Editor"

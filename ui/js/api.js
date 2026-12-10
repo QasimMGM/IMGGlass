@@ -43,7 +43,10 @@
     // Load an image file into a canvas
     async loadCanvas(path) {
       const bytes = await A.readBytes(path);
-      const mime = U.MIME[U.extname(path)] || 'image/png';
+      const ext = U.extname(path);
+      const special = await PV.codecs.decodeBytes(bytes, ext);
+      if (special) return { canvas: special, size: bytes.length };
+      const mime = U.MIME[ext] || 'image/png';
       return { canvas: await U.decodeToCanvas(bytes, mime), size: bytes.length };
     },
 
@@ -98,6 +101,17 @@
         else if (document.fullscreenElement) await document.exitFullscreen();
       } catch (e) { console.warn(e); }
     },
+    // remembers the window size (never the position): the window always opens centred
+    async restoreWindowSize(w, h) {
+      try {
+        if (!inTauri || !T.window || !w || !h) return;
+        const win = T.window.getCurrentWindow();
+        w = Math.min(w, screen.availWidth); h = Math.min(h, screen.availHeight);
+        await win.setSize(new T.window.LogicalSize(Math.max(900, w), Math.max(600, h)));
+        await win.center();
+      } catch (e) { console.warn(e); }
+    },
+    tauriWindow() { return inTauri && T.window ? T.window.getCurrentWindow() : null; },
     async minimize() { try { if (inTauri && T.window) await T.window.getCurrentWindow().minimize(); } catch (e) { /* ignore */ } },
     async restoreWindow() {
       try {

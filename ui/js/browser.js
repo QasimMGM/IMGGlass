@@ -273,7 +273,7 @@
       const favs = PV.settings.data.favFolders.map((p) => ({ name: U.basename(p) || p, path: p, is_dir: true, fav: true }))
         .concat(Array.from(PV.settings.favImages || []).map((p) => ({ name: U.basename(p), path: p, file: true, ext: U.extname(p), fav: true })));
       // favourites follow the quick-access folders in the same section
-      mk(t('quick_access'), r.quick.concat(favs), (it) => (it.file ? h('img', { class: 'thumbimg favthumb', src: PV.api.fileUrl(it.path), loading: 'lazy', draggable: 'false' }) : h('div', { class: 'ico big' }, ui().icon(it.icon || 'folder', 44))));
+      mk(t('quick_access'), r.quick.concat(favs), (it) => (it.file ? U.pathImg(it.path, { class: 'thumbimg favthumb', loading: 'lazy', draggable: 'false' }) : h('div', { class: 'ico big' }, ui().icon(it.icon || 'folder', 44))));
       mk(t('drives'), r.drives.map((d) => ({ name: d.name, path: d.path, drive: true, total: d.total, free: d.free })), big('drive'));
       // screen capture: each button takes the picture right away
       box.appendChild(h('div', { class: 'groupt' }, t('screen_capture')));
@@ -310,7 +310,7 @@
     }
     let pic;
     if (e.is_dir) pic = h('div', { class: 'ico big' }, ui().icon('folder', mode === 'list' ? 22 : 56));
-    else if (mode === 'thumbs') pic = h('img', { class: 'thumbimg', src: PV.api.fileUrl(e.path), loading: 'lazy', decoding: 'async', draggable: 'false' });
+    else if (mode === 'thumbs') pic = U.pathImg(e.path, { class: 'thumbimg', loading: 'lazy', decoding: 'async', draggable: 'false' });
     else pic = h('div', { class: 'ico' }, ui().icon('image', 20));
     return h('div', Object.assign({ class: 'item ' + mode, dataset: { path: e.path }, title: e.name }, handlers), pic, h('div', { class: 'nm' }, e.name));
   }

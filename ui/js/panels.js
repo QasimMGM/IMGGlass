@@ -187,7 +187,7 @@
       const imgs = [...S().favImages];
       const grid = h('div', { class: 'favgrid' });
       if (!imgs.length) grid.appendChild(h('div', { class: 'hint pad' }, t('no_fav_images')));
-      imgs.forEach((p) => grid.appendChild(h('button', { type: 'button', class: 'favimg', title: p, onclick: () => PV.app.openFromBrowser(p) }, h('img', { src: PV.api.fileUrl(p), loading: 'lazy' }), h('span', null, U.basename(p)))));
+      imgs.forEach((p) => grid.appendChild(h('button', { type: 'button', class: 'favimg', title: p, onclick: () => PV.app.openFromBrowser(p) }, U.pathImg(p, { loading: 'lazy' }), h('span', null, U.basename(p)))));
       root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('fav_images')), grid));
     };
     render();

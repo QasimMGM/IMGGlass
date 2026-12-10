@@ -9,7 +9,7 @@
 
   // ======================= Properties =======================
   const stripQuotes = (s) => String(s).replace(/^"+|"+$/g, '').replace(/",\s*"/g, ', ');
-  const TYPE_NAMES = { jpg: 'JPEG', jpeg: 'JPEG', jpe: 'JPEG', jfif: 'JPEG', png: 'PNG', gif: 'GIF', bmp: 'BMP', webp: 'WEBP', ico: 'ICO', avif: 'AVIF' };
+  const TYPE_NAMES = { jpg: 'JPEG', jpeg: 'JPEG', jpe: 'JPEG', jfif: 'JPEG', png: 'PNG', gif: 'GIF', bmp: 'BMP', webp: 'WEBP', ico: 'ICO', avif: 'AVIF', tif: 'TIFF', tiff: 'TIFF', svg: 'SVG', heic: 'HEIC', heif: 'HEIF', hif: 'HEIF' };
 
   T.propsBody = function (body, d) {
     {

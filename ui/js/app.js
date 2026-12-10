@@ -117,11 +117,11 @@
       d.confirmedOverwrite = true;
     }
     let ext = U.extname(path);
-    if (!E_OK(ext)) { path += '.png'; ext = 'png'; }
+    if (!E_OK(ext)) { path = path.replace(/\.[^.\\/]+$/, '') + '.png'; ext = 'png'; }
     try {
       const canvas = d.composite();
       const o = PV.enc.defaults(); o.quality = 95; o.webpQuality = 95;
-      const bytes = await PV.enc.encode(canvas, ext === 'jpe' || ext === 'jfif' ? 'jpg' : ext === 'avif' ? 'png' : ext, o);
+      const bytes = await PV.enc.encode(canvas, ext === 'jpe' || ext === 'jfif' ? 'jpg' : ext, o);
       await PV.api.writeBytes(path, bytes);
       d.path = path; d.name = U.basename(path); d.fileSize = bytes.length; d.dirty = false; d.exif = null;
       renderTabs(); updateTitle(); renderBar();
@@ -132,7 +132,7 @@
       return true;
     } catch (e) { PV.ui.message(t('save_failed') + '\n' + String(e.message || e)); return false; }
   };
-  const E_OK = (ext) => ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'bmp', 'gif', 'webp', 'ico', 'pdf'].includes(ext);
+  const E_OK = (ext) => ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'bmp', 'gif', 'webp', 'ico', 'pdf', 'tif', 'tiff'].includes(ext);
 
   // ======================= navigation (view mode) =======================
   A.navigate = async (delta) => {
@@ -319,7 +319,7 @@
     f.files.forEach((p, i) => track.appendChild(h('button', {
       type: 'button', class: 'sthumb' + (i === f.index ? ' on' : ''), title: U.basename(p),
       onclick: () => { if (i !== f.index) A.openInCurrent(p); },
-    }, h('img', { src: PV.api.fileUrl(p), loading: 'lazy', decoding: 'async', draggable: 'false' }))));
+    }, U.pathImg(p, { loading: 'lazy', decoding: 'async', draggable: 'false' }))));
     el.appendChild(prev); el.appendChild(track); el.appendChild(next);
     const cur = track.querySelector('.on');
     if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -439,14 +439,15 @@
         return;
       }
       const ext = (e.ext || U.extname(e.path) || '').toLowerCase();
-      const img = h('img', { class: 'propthumb', src: PV.api.fileUrl(e.path), draggable: 'false' });
+      const img = U.pathImg(e.path, { class: 'propthumb', draggable: 'false' });
       body.appendChild(img);
       const dims = h('div', { class: 'v big' }, '—');
       box.appendChild(kvRow('file_name', e.name)); box.appendChild(kvRow('file_size', e.size ? U.fmtSize(e.size) : '')); box.appendChild(kvRow('file_date', fmtDate(e.modified))); box.appendChild(kvRow('file_type', ext.toUpperCase()));
       body.appendChild(box);
       body.appendChild(ui().section(t('image_dims'), h('div', { class: 'kv' }, dims)));
-      const setDims = () => { if (seq === propsSeq && img.naturalWidth) dims.textContent = img.naturalWidth + ' × ' + img.naturalHeight; };
-      if (img.complete) setDims(); else img.addEventListener('load', setDims);
+      const setDims = () => { if (seq !== propsSeq) return; if (img._dims) dims.textContent = img._dims[0] + ' × ' + img._dims[1]; else if (img.naturalWidth) dims.textContent = img.naturalWidth + ' × ' + img.naturalHeight; };
+      if (img.complete && img.src) setDims(); else img.addEventListener('load', setDims);
+      img.addEventListener('thumbready', setDims);
       return;
     }
     PV.tools.propsBody(body, state.cur);
@@ -526,6 +527,19 @@
     A.applyLabels();
     PV.tools.initGrips();
     PV.viewer.init($('cv'));
+    PV.codecs.probeAvif().then((ok) => { if (ok) PV.enc.addAvif(); });
+    // window size: restore the last size, centred; save when the user resizes (not while maximised / full screen)
+    PV.api.restoreWindowSize(S.data.winW, S.data.winH);
+    let winTimer = 0;
+    window.addEventListener('resize', () => {
+      clearTimeout(winTimer);
+      winTimer = setTimeout(async () => {
+        if ($('app').classList.contains('fs') || document.fullscreenElement) return;
+        try { const w = PV.api.tauriWindow && PV.api.tauriWindow(); if (w && await w.isMaximized()) return; } catch (e) { return; }
+        const W = Math.round(window.innerWidth), H = Math.round(window.innerHeight);
+        if (W >= 900 && H >= 600 && (W !== S.data.winW || H !== S.data.winH)) { S.data.winW = W; S.data.winH = H; S.save(); }
+      }, 600);
+    });
     state.mode = 'browse';
     $('emptytext').textContent = t('empty_view');
     $('emptybtn').addEventListener('click', actions.open);

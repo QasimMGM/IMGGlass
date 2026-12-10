@@ -3,12 +3,12 @@ window.PV = window.PV || {};
 (function () {
   const U = {};
 
-  U.IMAGE_EXTS = ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'gif', 'bmp', 'webp', 'ico', 'avif'];
+  U.IMAGE_EXTS = ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'gif', 'bmp', 'webp', 'ico', 'avif', 'tif', 'tiff', 'svg', 'heic', 'heif', 'hif'];
   U.isImageExt = (ext) => U.IMAGE_EXTS.includes(String(ext || '').toLowerCase());
   U.MIME = {
     jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', jfif: 'image/jpeg',
     png: 'image/png', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp',
-    ico: 'image/x-icon', avif: 'image/avif',
+    ico: 'image/x-icon', avif: 'image/avif', svg: 'image/svg+xml', tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif', hif: 'image/heif',
   };
 
   U.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

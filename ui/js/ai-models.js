@@ -30,6 +30,8 @@
     { id: 'ocr_dict', hidden: true, file: 'ppocr_arabic_dict.txt', url: PADDLE + 'languages/arabic/dict.txt', mb: 0.1, min: 200 },
     { id: 'bg_high', name: 'model_bg_high', desc: 'model_bg_high_d', file: 'u2net.onnx', url: REMBG + 'u2net.onnx', mb: 176, min: 100e6, size: 320 },
   ];
+  // optional component (not an AI model): lets the program open HEIC / HEIF photos (iPhone)
+  M.REG.push({ id: 'heic', name: 'model_heic', desc: 'model_heic_d', file: 'libheif-bundle.js', url: 'https://cdn.jsdelivr.net/npm/libheif-js@1.23.2/libheif-wasm/libheif-bundle.js', mb: 1.6, min: 300000, noRuntime: true });
   M.byId = (id) => M.REG.find((m) => m.id === id);
 
   let baseDir = null;
@@ -41,6 +43,7 @@
     baseDir = U.join(d, 'IMGGlass', 'models');
     return baseDir;
   };
+  M.path = (item) => pathOf(item);
   const pathOf = async (item, sub) => U.join(await M.dir(), sub ? U.join(sub, item.file) : item.file);
   const rtPath = (item) => pathOf(item, 'runtime');
 
@@ -96,7 +99,7 @@
     if (!PV.api.inTauri) { PV.ui.message(t('windows_only')); return false; }
     try {
       const need = [];
-      for (const r of RT) if ((await sizeOf(await rtPath(r))) < r.min) need.push(r);
+      if (!m.noRuntime) for (const r of RT) if ((await sizeOf(await rtPath(r))) < r.min) need.push(r);
       if (need.length) await download(need, rtPath, t('model_runtime_title'));
       const miss = await missing(m);
       if (miss.length) await download(miss, (i) => pathOf(i), t(m.name));
@@ -111,7 +114,7 @@
     const miss = await missing(m);
     if (!miss.length) return true;
     const rtNeed = [];
-    for (const r of RT) if ((await sizeOf(await rtPath(r))) < r.min) rtNeed.push(r);
+    if (!m.noRuntime) for (const r of RT) if ((await sizeOf(await rtPath(r))) < r.min) rtNeed.push(r);
     const mb = miss.reduce((a, r) => a + r.mb, 0) + rtNeed.reduce((a, r) => a + r.mb, 0);
     const ok = await PV.ui.confirm(t('model_need_download', t(m.name), Math.round(mb)), t('model_download'));
     if (!ok) return false;

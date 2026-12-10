@@ -1,22 +1,24 @@
-// Image encoders for export: JPG, PNG, WEBP (browser), BMP, GIF, ICO, PDF (written here)
+// Image encoders for export: JPEG, PNG, WEBP (browser), TIFF, BMP, GIF, ICO, PDF (written here), AVIF (only if the system supports it)
 (function () {
   const U = PV.util;
   const E = {};
 
   E.FORMATS = [
-    { id: 'jpg', ext: 'jpg', label: 'JPG', mime: 'image/jpeg' },
     { id: 'jpeg', ext: 'jpeg', label: 'JPEG', mime: 'image/jpeg' },
     { id: 'png', ext: 'png', label: 'PNG', mime: 'image/png' },
     { id: 'bmp', ext: 'bmp', label: 'BMP', mime: 'image/bmp' },
     { id: 'gif', ext: 'gif', label: 'GIF', mime: 'image/gif' },
     { id: 'webp', ext: 'webp', label: 'WEBP', mime: 'image/webp' },
+    { id: 'tiff', ext: 'tiff', label: 'TIFF', mime: 'image/tiff' },
     { id: 'ico', ext: 'ico', label: 'ICO', mime: 'image/x-icon' },
     { id: 'pdf', ext: 'pdf', label: 'PDF', mime: 'application/pdf' },
   ];
+  // AVIF is offered only when this system's web view can encode it
+  E.addAvif = () => { if (!E.FORMATS.some((f) => f.id === 'avif')) E.FORMATS.splice(E.FORMATS.findIndex((f) => f.id === 'tiff'), 0, { id: 'avif', ext: 'avif', label: 'AVIF', mime: 'image/avif' }); };
   E.format = (id) => E.FORMATS.find((f) => f.id === id) || E.FORMATS[0];
 
   E.defaults = () => ({
-    quality: 90, bg: '#ffffff', bmpBits: 24, gifColors: 256, webpQuality: 90,
+    quality: 90, tiffCompression: 'deflate', avifQuality: 60, bg: '#ffffff', bmpBits: 24, gifColors: 256, webpQuality: 90,
     icoSizes: [256, 128, 64, 48, 32, 16], pdfPage: 'fit', pdfW: 210, pdfH: 297, pdfOrient: 'auto', pdfMargin: 10,
   });
 
@@ -288,6 +290,13 @@
       case 'bmp': return E.bmp(canvas, o.bmpBits, o.bg);
       case 'gif': return E.gif(canvas, o.gifColors);
       case 'ico': return E.ico(canvas, o.icoSizes);
+      case 'tif':
+      case 'tiff': return PV.codecs.tiffEncode(canvas, o);
+      case 'avif': {
+        const blob = await U.canvasToBlob(canvas, 'image/avif', U.clamp(o.avifQuality, 1, 100) / 100);
+        if (blob.type !== 'image/avif') throw new Error('AVIF encoding is not supported on this system');
+        return U.blobToBytes(blob);
+      }
       case 'pdf': return E.pdf([canvas], o);
       default: throw new Error('unknown format ' + fmtId);
     }

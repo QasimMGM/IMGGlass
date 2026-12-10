@@ -8,7 +8,7 @@
   const X = {};
 
   // ---------- shared: format options + resize ----------
-  X.newState = (fmt = 'jpg') => ({ fmt, opts: E.defaults(), resize: { mode: 'none', value: 100 } });
+  X.newState = (fmt = 'jpeg') => ({ fmt, opts: E.defaults(), resize: { mode: 'none', value: 100 } });
 
   // finds a file name that does not exist yet in dir
   X.uniquePath = async (dir, stem, ext) => {
@@ -37,6 +37,10 @@
         box.appendChild(ui().slider({ label: t('colors'), min: 2, max: 256, value: o.gifColors, onInput: (v) => { o.gifColors = v; changed(); } }).el);
         box.appendChild(h('div', { class: 'hint' }, t('gif_hint')));
       } else if (f === 'webp') box.appendChild(ui().slider({ label: t('quality'), min: 1, max: 100, value: o.webpQuality, unit: '%', onInput: (v) => { o.webpQuality = v; changed(); } }).el);
+      else if (f === 'tiff') {
+        box.appendChild(ui().select({ label: t('tiff_compression'), value: o.tiffCompression, options: [{ v: 'deflate', l: t('tiff_deflate') }, { v: 'none', l: t('tiff_none') }], onChange: (v) => { o.tiffCompression = v; changed(); } }).el);
+        box.appendChild(h('div', { class: 'hint' }, t('tiff_hint')));
+      } else if (f === 'avif') box.appendChild(ui().slider({ label: t('quality'), min: 1, max: 100, value: o.avifQuality, unit: '%', onInput: (v) => { o.avifQuality = v; changed(); } }).el);
       else if (f === 'ico') {
         const sizes = [256, 128, 64, 48, 32, 24, 16];
         box.appendChild(h('div', { class: 'flabel' }, t('ico_sizes')));
@@ -128,7 +132,7 @@
       if (!items.length) listEl.appendChild(h('div', { class: 'hint pad' }, t('list_empty')));
       items.forEach((it, i) => {
         let pic;
-        if (it.path) pic = h('img', { class: 'lthumb', src: PV.api.fileUrl(it.path), loading: 'lazy' });
+        if (it.path) pic = U.pathImg(it.path, { class: 'lthumb', loading: 'lazy' });
         else if (it.canvas) { pic = U.resizeCanvas(it.canvas, 56, Math.max(1, Math.round((56 * it.canvas.height) / it.canvas.width))); pic.className = 'lthumb'; }
         const row = h('div', { class: 'limg' + (api.sel === it ? ' sel' : ''), draggable: 'true', onclick: () => { api.sel = it; listEl.querySelectorAll('.limg').forEach((r) => r.classList.remove('sel')); row.classList.add('sel'); onSelect && onSelect(it); } },
           h('span', { class: 'drag' }, '⋮⋮'), pic, h('span', { class: 'lname', title: it.path || it.name }, it.name || U.basename(it.path)),
@@ -233,7 +237,7 @@
     const left = h('div', { class: 'exleft' });
     const right = h('div', { class: 'exright' });
     root.appendChild(left); root.appendChild(right);
-    const state = X.newState('jpg');
+    const state = X.newState('jpeg');
     const o = { layout: 'vertical', cols: 2, rows: 0, size: 'original', cw: 800, ch: 600, fit: 'contain', gap: 0, margin: 0, border: 0, borderColor: '#ffffff', bg: '#ffffff', maxSide: 16000 };
     const cfg = { merge: !!opts.merge, dirBatch: PV.settings.data.exportDirs.batch || '', dirMerge: PV.settings.data.exportDirs.merge || '', last: '', naming: 'same', text: '', start: 1, onePdf: false };
     const cache = new Map();

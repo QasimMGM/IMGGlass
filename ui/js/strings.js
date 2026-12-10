@@ -827,4 +827,10 @@ PV.i18n.add({
   "this_folder": ["المجلد الحالي", "Current folder"],
   "merge_enable": ["دمج الصور في صورة واحدة", "Merge images into one picture"],
   "rail_titles": ["عناوين الأدوات", "Tool titles"],
+  "model_heic": ["دعم صور HEIC / HEIF (الآيفون)", "HEIC / HEIF photo support (iPhone)"],
+  "model_heic_d": ["مكوّن صغير يُنزَّل مرة واحدة ليفتح البرنامج صور HEIC و HEIF.", "A small component, downloaded once, that lets the program open HEIC and HEIF photos."],
+  "tiff_compression": ["الضغط", "Compression"],
+  "tiff_deflate": ["ضغط بلا فقد (أصغر حجماً)", "Lossless compression (smaller file)"],
+  "tiff_none": ["بدون ضغط", "No compression"],
+  "tiff_hint": ["يحفظ الصورة بجودتها الكاملة؛ الشفافية تُحفظ إن وُجدت.", "Saves the full quality picture; transparency is kept if present."],
 });
