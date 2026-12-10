@@ -167,7 +167,11 @@
       ['help_select_t', 'help_select_b'], ['help_ai_t', 'help_ai_b'], ['help_export_t', 'help_export_b'], ['help_capture_t', 'help_capture_b'], ['help_keys_t', 'help_keys_b'],
     ];
     root.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('help_file')),
-      topics.map(([a, b]) => h('details', { class: 'helpitem' }, h('summary', null, t(a)), h('div', { class: 'helpbody' }, t(b).split('\n').map((l) => h('p', null, l)))))));
+      topics.map(([a, b]) => h('details', { class: 'helpitem' }, h('summary', null, t(a)), h('div', { class: 'helpbody' }, t(b).split('\n').map((l) => h('p', null, l))))),
+      // one section "Supported formats" with a place for reading and a place for exporting
+      h('details', { class: 'helpitem' }, h('summary', null, t('help_formats_t')),
+        h('div', { class: 'helpbody' },
+          [['help_read_t', 'help_read_b'], ['help_write_t', 'help_write_b']].map(([a, b]) => h('div', { class: 'fmtgroup' }, h('div', { class: 'fmthead' }, t(a)), t(b).split('\n').map((l) => h('p', null, l))))))));
     return root;
   };
 

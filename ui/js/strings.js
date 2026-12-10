@@ -539,7 +539,7 @@ PV.i18n.add({
   "help_ai_t": ["أدوات الذكاء", "AI tools"],
   "help_ai_b": ["إزالة الخلفية واستبدالها، استخراج النص (OCR)، تصحيح المستندات الممسوحة، ومقارنة الصور. تعمل كلها دون إنترنت.", "Remove or replace the background, extract text (OCR), fix scanned documents and compare images. All work offline."],
   "help_export_t": ["التصدير والدمج", "Export & merge"],
-  "help_export_b": ["صدّر إلى JPG وPNG وBMP وGIF وPDF وWEBP وICO، أو صدّر دفعة من الصور، أو ادمج عدة صور في ملف واحد.", "Export to JPG, PNG, BMP, GIF, PDF, WEBP and ICO, export a batch of images, or merge several images into one file."],
+  "help_export_b": ["صدّر الصورة بالصيغة والجودة التي تريد، أو صدّر دفعة من الصور، أو ادمج عدة صور في ملف واحد، كل ذلك من نافذة «تصدير». الصور المفتوحة تُضاف إلى القائمة تلقائياً.", "Export the picture in the format and quality you want, export a batch of images, or merge several images into one file \u2014 all from the Export window. Open images are added to the list automatically."],
   "help_capture_t": ["استيراد والتقاط", "Import & capture"],
   "help_capture_b": ["استورد من الماسح الضوئي أو الكاميرا، أو التقط الشاشة أو نافذة أو منطقة أو صفحة بالتمرير.", "Import from a scanner or camera, or capture the screen, a window, a region or a scrolling page."],
   "help_keys_t": ["الاختصارات", "Shortcuts"],
@@ -833,4 +833,9 @@ PV.i18n.add({
   "tiff_deflate": ["ضغط بلا فقد (أصغر حجماً)", "Lossless compression (smaller file)"],
   "tiff_none": ["بدون ضغط", "No compression"],
   "tiff_hint": ["يحفظ الصورة بجودتها الكاملة؛ الشفافية تُحفظ إن وُجدت.", "Saves the full quality picture; transparency is kept if present."],
+  "help_read_t": ["الصيغ المدعومة للقراءة (الفتح)", "Supported formats for reading (opening)"],
+  "help_read_b": ["JPG / JPEG / JFIF\nPNG\nGIF\nBMP\nWEBP\nICO\nAVIF\nTIFF / TIF\nSVG\nHEIC / HEIF (يحتاج مكوّناً صغيراً يُنزَّل مرة واحدة عند فتح أول ملف)", "JPG / JPEG / JFIF\nPNG\nGIF\nBMP\nWEBP\nICO\nAVIF\nTIFF / TIF\nSVG\nHEIC / HEIF (needs a small component, downloaded once when you open the first file)"],
+  "help_write_t": ["الصيغ المدعومة للتصدير (الحفظ)", "Supported formats for exporting (saving)"],
+  "help_write_b": ["JPEG\nPNG\nWEBP\nBMP\nGIF\nTIFF\nICO\nPDF", "JPEG\nPNG\nWEBP\nBMP\nGIF\nTIFF\nICO\nPDF"],
+  "help_formats_t": ["الصيغ المدعومة", "Supported formats"],
 });

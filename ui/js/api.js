@@ -111,6 +111,8 @@
         await win.center();
       } catch (e) { console.warn(e); }
     },
+    // the window starts hidden and is shown once its size is restored and the screen is ready (no jump)
+    async showWindow() { try { if (inTauri && T.window) await T.window.getCurrentWindow().show(); } catch (e) { /* ignore */ } },
     tauriWindow() { return inTauri && T.window ? T.window.getCurrentWindow() : null; },
     async minimize() { try { if (inTauri && T.window) await T.window.getCurrentWindow().minimize(); } catch (e) { /* ignore */ } },
     async restoreWindow() {

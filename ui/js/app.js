@@ -529,7 +529,7 @@
     PV.viewer.init($('cv'));
     PV.codecs.probeAvif().then((ok) => { if (ok) PV.enc.addAvif(); });
     // window size: restore the last size, centred; save when the user resizes (not while maximised / full screen)
-    PV.api.restoreWindowSize(S.data.winW, S.data.winH);
+    const winReady = PV.api.restoreWindowSize(S.data.winW, S.data.winH);
     let winTimer = 0;
     window.addEventListener('resize', () => {
       clearTimeout(winTimer);
@@ -607,7 +607,10 @@
     const args = (await PV.api.launchArgs()).filter((p) => U.isImageExt(U.extname(p)));
     if (args.length) { for (const p of args) await A.openPath(p); }
     else if (PV.api.inTauri) { PV.browser.started = true; await startBrowse(); }
+    await winReady;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await PV.api.showWindow();
   };
 
-  window.addEventListener('DOMContentLoaded', () => { A.init().catch((e) => { console.error(e); document.body.appendChild(h('pre', { class: 'fatal' }, String(e.stack || e))); }); });
+  window.addEventListener('DOMContentLoaded', () => { A.init().catch((e) => { console.error(e); PV.api.showWindow(); document.body.appendChild(h('pre', { class: 'fatal' }, String(e.stack || e))); }); });
 })();

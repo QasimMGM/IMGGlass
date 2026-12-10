@@ -380,6 +380,17 @@ fn open_folder(path: String) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // The window starts hidden (the page shows it when ready). Safety net: show it anyway after a few seconds.
+            use tauri::Manager;
+            if let Some(w) = app.get_webview_window("main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(6));
+                    let _ = w.show();
+                });
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_launch_args,
             list_dir,
