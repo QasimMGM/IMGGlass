@@ -655,6 +655,6 @@
       PV.ui.btn({ icon: 'folder', label: t('models_open_folder'), onClick: () => M.openFolder() }),
       PV.ui.btn({ icon: 'download', label: t('models_backup'), onClick: () => M.backup() }),
       PV.ui.btn({ icon: 'upload', label: t('models_restore'), onClick: async () => { if (await M.restore()) render(); } })) : null;
-    return h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('set_ai_models')), h('div', { class: 'hint' }, t('models_hint')), tools, list);
+    return h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('set_ai_models')), h('div', { class: 'hint' }, t('models_hint')), list, tools);
   };
 })();
