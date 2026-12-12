@@ -10,7 +10,7 @@
 
   const ai = {
     tab: 'bg', engine: 'classic', tol: 28, feather: 1.2, useSel: false, brush: 'none', bsize: 30,
-    bgMode: 'color', bgColor: '#ffffff', bg2: '#bcd7ff', bgAngle: 90, bgImage: null,
+    bgKey: '#ffffff', bgEdge: true, bgMode: 'color', bgColor: '#ffffff', bg2: '#bcd7ff', bgAngle: 90, bgImage: null,
     lang: 'auto', ocrEngine: 'windows', ocrText: '', quad: null, quadDoc: null, drag: -1, docMode: 'color', docStrength: 60, docShadow: false, docSmart: false, words: null, wordsDoc: null, restore: null, preview: null,
     cmpPicked: [], cmp: { on: false, pos: 0.5, before: null, doc: null }, fix: null, rs: null, faceEngine: 'gfpgan', faceFid: 70, fixBrush: 'paint', fixSize: 30, fixSens: 50, fixDenoise: 50, fixFade: 60, colorStrength: 100, repl: null,
   };
@@ -24,9 +24,11 @@
 
   // ---------- background ----------
   // alpha for a canvas using the chosen engine (classic = colour based, others = local AI model)
+  const localEngine = () => ai.engine === 'classic' || ai.engine === 'color';
+  const localAlpha = (c, feather) => (ai.engine === 'color' ? PV.seg.removeColor(c, ai.bgKey, ai.tol, feather, ai.bgEdge) : PV.seg.removeBackground(c, ai.tol, feather));
   async function bgAlphaFor(c, d, useSelection) {
     if (useSelection && ai.useSel && d.mask) { const m = U.makeCanvas(c.width, c.height); m.getContext('2d').drawImage(d.mask, 0, 0, c.width, c.height); return px.maskFromCanvas(m); }
-    if (ai.engine === 'classic') return PV.seg.removeBackground(c, ai.tol, ai.feather * (c.width / d.w) + 0.4);
+    if (localEngine()) return localAlpha(c, ai.feather * (c.width / d.w) + 0.4);
     return PV.models.bgAlpha(c, ai.engine === 'smart_high' ? 'bg_high' : 'bg_fast');
   }
   async function previewRemoval() {
@@ -34,7 +36,7 @@
     if (!d) return;
     const { c } = PV.seg.downscale(d.composite(), 900);
     let alpha;
-    if (ai.engine === 'classic') alpha = await bgAlphaFor(c, d, true);
+    if (localEngine()) alpha = await bgAlphaFor(c, d, true);
     else { await busy(t('working'), async () => { alpha = await bgAlphaFor(c, d, true).catch((e) => { PV.ui.message(String(e.message || e)); return null; }); }); }
     if (!alpha) return;
     const out = PV.seg.applyAlpha(c, alpha);
@@ -42,7 +44,7 @@
     PV.viewer.preview = ai.preview;
     PV.viewer.requestRender();
   }
-  const previewLater = U.debounce(() => { if (ai.engine === 'classic') previewRemoval(); }, 250);
+  const previewLater = U.debounce(() => { if (localEngine()) previewRemoval(); }, 250);
 
   function endPreview() { if (PV.viewer.preview === ai.preview) PV.viewer.preview = null; ai.preview = null; PV.viewer.requestRender(); }
 
@@ -52,7 +54,7 @@
       ai.restore = U.copyCanvas(d.base);
       let alpha;
       if (ai.useSel && d.mask) alpha = d.maskArray();
-      else if (ai.engine === 'classic') alpha = PV.seg.removeBackground(d.base, ai.tol, ai.feather);
+      else if (localEngine()) alpha = localAlpha(d.base, ai.feather);
       else alpha = await PV.models.bgAlpha(d.base, ai.engine === 'smart_high' ? 'bg_high' : 'bg_fast').catch((e) => { PV.ui.message(String(e.message || e)); return null; });
       if (!alpha) return;
       d.setBase(PV.seg.applyAlpha(d.base, alpha), 'remove background');
@@ -67,7 +69,7 @@
       d.flatten();
       let subject = d.base;
       if (!U.canvasHasAlpha(subject)) {
-        const alpha = ai.useSel && d.mask ? d.maskArray() : ai.engine === 'classic' ? PV.seg.removeBackground(subject, ai.tol, ai.feather)
+        const alpha = ai.useSel && d.mask ? d.maskArray() : localEngine() ? localAlpha(subject, ai.feather)
           : await PV.models.bgAlpha(subject, ai.engine === 'smart_high' ? 'bg_high' : 'bg_fast').catch((e) => { PV.ui.message(String(e.message || e)); return null; });
         if (!alpha) return;
         subject = PV.seg.applyAlpha(subject, alpha);
@@ -421,17 +423,22 @@
     const sec = h('div');
     sec.appendChild(ui().select({
       label: t('bg_engine'), value: ai.engine, onChange: (v) => { ai.engine = v; T.renderPanel(); },
-      options: [{ v: 'classic', l: t('bg_engine_classic') }, { v: 'smart_fast', l: t('bg_engine_fast') }, { v: 'smart_high', l: t('bg_engine_high') }],
+      options: [{ v: 'classic', l: t('bg_engine_classic') }, { v: 'color', l: t('bg_engine_color') }, { v: 'smart_fast', l: t('bg_engine_fast') }, { v: 'smart_high', l: t('bg_engine_high') }],
     }).el);
-    if (ai.engine !== 'classic') sec.appendChild(h('div', { class: 'hint' }, t('bg_engine_hint')));
-    if (ai.engine === 'classic') sec.appendChild(ui().slider({ label: t('tolerance'), min: 3, max: 90, value: ai.tol, onInput: (v) => { ai.tol = v; previewLater(); } }).el);
-    if (ai.engine === 'classic') sec.appendChild(ui().slider({ label: t('edge_softness'), min: 0, max: 6, step: 0.1, value: ai.feather, onInput: (v) => { ai.feather = v; previewLater(); } }).el);
+    if (!localEngine()) sec.appendChild(h('div', { class: 'hint' }, t('bg_engine_hint')));
+    if (ai.engine === 'color') {
+      sec.appendChild(ui().color({ label: t('bg_key_color'), value: ai.bgKey, onInput: (v) => { ai.bgKey = v; previewLater(); } }).el);
+      sec.appendChild(ui().check({ label: t('bg_edge_only'), value: ai.bgEdge, onChange: (v) => { ai.bgEdge = v; previewLater(); } }).el);
+      sec.appendChild(h('div', { class: 'hint' }, t('bg_color_hint')));
+    }
+    if (localEngine()) sec.appendChild(ui().slider({ label: t('tolerance'), min: 3, max: 90, value: ai.tol, onInput: (v) => { ai.tol = v; previewLater(); } }).el);
+    if (localEngine()) sec.appendChild(ui().slider({ label: t('edge_softness'), min: 0, max: 6, step: 0.1, value: ai.feather, onInput: (v) => { ai.feather = v; previewLater(); } }).el);
     if (d.mask) sec.appendChild(ui().check({ label: t('use_selection_subject'), value: ai.useSel, onChange: (v) => { ai.useSel = v; previewLater(); } }).el);
     sec.appendChild(h('div', { class: 'hint' }, t('bg_remove_hint')));
     sec.appendChild(h('div', { class: 'btnrow' },
       ui().btn({ label: t('preview'), icon: 'eyedrop', cls: 'compact tight', onClick: previewRemoval }),
       ui().btn({ label: t('remove_bg_s'), title: t('remove_bg'), icon: 'check', cls: 'primary compact tight', onClick: () => removeBackground(d) }),
-      T.restoreBtn('compact tight')));
+      ui().btn({ label: t('restore_changes'), icon: 'undo', cls: 'compact tight', onClick: () => { endPreview(); T.restoreSession(); } })));
     body.appendChild(ui().section(t('remove_bg'), sec));
 
     const refine = h('div');
@@ -803,6 +810,13 @@
         const i = ai.quad.findIndex((p) => Math.hypot(pt.x - p[0], pt.y - p[1]) < 16 / z);
         if (i >= 0) { ai.drag = i; return true; }
         return false;
+      }
+      if (ai.tab === 'bg' && ai.engine === 'color' && ai.brush === 'none') {
+        const c = d.composite(), x = U.clamp(Math.round(pt.x), 0, c.width - 1), y = U.clamp(Math.round(pt.y), 0, c.height - 1);
+        const px1 = c.getContext('2d').getImageData(x, y, 1, 1).data;
+        ai.bgKey = '#' + [px1[0], px1[1], px1[2]].map((v) => v.toString(16).padStart(2, '0')).join('');
+        T.renderPanel(); previewRemoval();
+        return true;
       }
       if (ai.tab === 'bg' && ai.brush !== 'none') { ai.stroke = { last: pt }; brushDab(d, pt, pt); return true; }
       if (ai.tab === 'fix' && ai.cmp.on && Math.abs(pt.x - ai.cmp.pos * d.w) < 18 / d.zoom) { ai.cmpDrag = true; return true; }

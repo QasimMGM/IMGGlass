@@ -20,6 +20,7 @@
     createDir: (path) => invoke('create_dir', { path }),
     renamePath: (from, to) => invoke('rename_path', { from, to }),
     copyPaths: (paths, dest, moveFiles) => invoke('copy_paths', { paths, dest, moveFiles: !!moveFiles }),
+    copyContents: (src, dest) => invoke('copy_contents', { src, dest }),
     deletePaths: (paths) => invoke('delete_paths', { paths }),
     openSystem: (target) => invoke('open_system', { target }),
     openFolder: (path) => invoke('open_folder', { path }),

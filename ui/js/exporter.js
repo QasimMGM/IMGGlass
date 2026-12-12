@@ -31,8 +31,14 @@
         box.appendChild(ui().slider({ label: t('quality'), min: 1, max: 100, value: o.quality, unit: '%', onInput: (v) => { o.quality = v; changed(); } }).el);
         box.appendChild(ui().color({ label: t('background'), value: o.bg, onInput: (v) => { o.bg = v; changed(); } }).el);
         box.appendChild(h('div', { class: 'hint' }, t('jpg_bg_hint')));
-      } else if (f === 'png') box.appendChild(h('div', { class: 'hint' }, t('png_hint')));
-      else if (f === 'bmp') box.appendChild(ui().select({ label: t('bit_depth'), value: o.bmpBits, options: [{ v: 24, l: '24 bit' }, { v: 32, l: '32 bit (' + t('with_alpha') + ')' }], onChange: (v) => { o.bmpBits = +v; changed(); } }).el);
+      } else if (f === 'png') {
+        box.appendChild(h('div', { class: 'hint' }, t('png_hint')));
+        const rm = ui().check({ label: t('png_remove_color'), value: o.pngRemove, onChange: (v) => { o.pngRemove = v; rmBox.style.display = v ? '' : 'none'; changed(); } });
+        const rmBox = h('div', { style: { display: o.pngRemove ? '' : 'none' } },
+          ui().color({ label: t('color'), value: o.pngColor, onInput: (v) => { o.pngColor = v; changed(); } }).el,
+          ui().slider({ label: t('tolerance'), min: 0, max: 60, value: o.pngTol, unit: '%', onInput: (v) => { o.pngTol = v; changed(); } }).el);
+        box.appendChild(rm.el); box.appendChild(rmBox);
+      } else if (f === 'bmp') box.appendChild(ui().select({ label: t('bit_depth'), value: o.bmpBits, options: [{ v: 24, l: '24 bit' }, { v: 32, l: '32 bit (' + t('with_alpha') + ')' }], onChange: (v) => { o.bmpBits = +v; changed(); } }).el);
       else if (f === 'gif') {
         box.appendChild(ui().slider({ label: t('colors'), min: 2, max: 256, value: o.gifColors, onInput: (v) => { o.gifColors = v; changed(); } }).el);
         box.appendChild(h('div', { class: 'hint' }, t('gif_hint')));

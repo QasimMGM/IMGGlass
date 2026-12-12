@@ -606,6 +606,32 @@
     return { text: texts.join('\n'), lines };
   };
 
+  // ---------- open folder / backup / restore ----------
+  M.openFolder = async () => {
+    try { const dir = await M.dir(); await PV.api.createDir(dir).catch(() => {}); await PV.api.openFolder(dir); } catch (e) { PV.ui.message(String(e.message || e)); }
+  };
+  M.backup = async () => {
+    try {
+      const dest = await PV.api.pickFolder();
+      if (!dest) return;
+      const dir = await M.dir();
+      const n = await PV.api.copyContents(dir, U.join(dest, 'IMGGlass-models-backup'));
+      PV.ui.message(t('models_backup_done', n, U.join(dest, 'IMGGlass-models-backup')));
+    } catch (e) { PV.ui.message(String(e.message || e)); }
+  };
+  M.restore = async () => {
+    try {
+      const src = await PV.api.pickFolder();
+      if (!src) return;
+      if (!(await PV.ui.confirm(t('models_restore_confirm'), t('models_restore'), t('cancel')))) return;
+      const dir = await M.dir();
+      const n = await PV.api.copyContents(src, dir);
+      M.REG.forEach((x) => M.release(x.id));
+      PV.ui.message(t('models_restore_done', n));
+      return true;
+    } catch (e) { PV.ui.message(String(e.message || e)); }
+  };
+
   // ---------- settings section ----------
   M.settingsSection = () => {
     const list = h('div', { class: 'modellist' });
@@ -625,6 +651,10 @@
       });
     };
     if (PV.api.inTauri) render(); else list.appendChild(h('div', { class: 'hint' }, t('windows_only')));
-    return h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('set_ai_models')), h('div', { class: 'hint' }, t('models_hint')), list);
+    const tools = PV.api.inTauri ? h('div', { class: 'btnrow' },
+      PV.ui.btn({ icon: 'folder', label: t('models_open_folder'), onClick: () => M.openFolder() }),
+      PV.ui.btn({ icon: 'download', label: t('models_backup'), onClick: () => M.backup() }),
+      PV.ui.btn({ icon: 'upload', label: t('models_restore'), onClick: async () => { if (await M.restore()) render(); } })) : null;
+    return h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('set_ai_models')), h('div', { class: 'hint' }, t('models_hint')), tools, list);
   };
 })();

@@ -119,8 +119,8 @@
       return;
     }
     if (group === 'size') PV.edit.resize(d, sz.w, sz.h, sz.qual);
-    else if (group === 'canvas') PV.edit.canvasPad(d, sz.pad, sz.cbg);
-    else PV.edit.orient(d, { m: sz.m, angle: sz.angle, fill: sz.rfill });
+    else if (group === 'canvas') PV.edit.canvasPad(d, sz.pad, T.fillVal(sz.cbg));
+    else PV.edit.orient(d, { m: sz.m, angle: sz.angle, fill: T.fillVal(sz.rfill) });
     PV.ui.toast(t('done'));
   }
 
@@ -233,7 +233,7 @@
       const clinkBtn = ui().btn({ icon: 'link', title: t('keep_ratio'), cls: 'icononly mini' + (sz.clink ? ' on' : ''), onClick: () => { sz.clink = !sz.clink; clinkBtn.classList.toggle('on', sz.clink); } });
       const cbg = ui().select({
         label: t('fill_with'), value: sz.cbg,
-        options: [{ v: 'transparent', l: t('transparent') }, { v: '#ffffff', l: t('white') }, { v: '#000000', l: t('black') }],
+        options: [{ v: 'transparent', l: t('transparent') }, { v: '#ffffff', l: t('white') }, { v: '#000000', l: t('black') }, { v: 'color', l: t('color') }],
         onChange: (v) => { sz.cbg = v; rerender(); },
       });
       const cswap = ui().btn({ icon: 'swapwh', title: t('swap_wh'), cls: 'icononly mini', onClick: () => {
@@ -263,7 +263,7 @@
       const markFlips = () => { flipBtns.h.classList.toggle('on', sz.m[0] === -1 || sz.m[1] === -1 || sz.m[2] === -1 || (sz.m[1] === 1 && sz.m[2] === 1)); flipBtns.v.classList.toggle('on', false); };
       const ang = ui().num({ label: t('angle'), value: sz.angle, min: -360, max: 360, step: 0.1, onChange: (v) => { sz.angle = v || 0; mark('rotate'); } });
       const rbg = ui().select({
-        label: t('fill_with'), value: sz.rfill, options: [{ v: 'transparent', l: t('transparent') }, { v: '#ffffff', l: t('white') }, { v: '#000000', l: t('black') }],
+        label: t('fill_with'), value: sz.rfill, options: [{ v: 'transparent', l: t('transparent') }, { v: '#ffffff', l: t('white') }, { v: '#000000', l: t('black') }, { v: 'color', l: t('color') }],
         onChange: (v) => { sz.rfill = v; mark('rotate'); },
       });
       const stBtn = ui().btn({
@@ -328,7 +328,7 @@
         tag(`${sz.w} × ${sz.h} px`, cx - w / 2, cy - h / 2);
       } else if (sz.active === 'canvas') {
         const p = sz.pad, nx = -p.l, ny = -p.t, nw = d.w + p.l + p.r, nh = d.h + p.t + p.b;
-        if (sz.cbg === 'transparent') { ctx.fillStyle = 'rgba(128,128,128,0.35)'; } else ctx.fillStyle = sz.cbg;
+        if (sz.cbg === 'transparent') { ctx.fillStyle = 'rgba(128,128,128,0.35)'; } else ctx.fillStyle = T.fillVal(sz.cbg);
         ctx.fillRect(nx, ny, nw, nh);
         ctx.drawImage(img, 0, 0, d.w, d.h);
         // shade what will be cut away
@@ -338,7 +338,7 @@
         tag(`${nw} × ${nh} px`, nx, ny);
       } else if (sz.active === 'rotate') {
         const bx = rotatedBox(d);
-        if (sz.angle && sz.rfill !== 'transparent') { ctx.fillStyle = sz.rfill; ctx.fillRect(cx - bx.w / 2, cy - bx.h / 2, bx.w, bx.h); }
+        if (sz.angle && sz.rfill !== 'transparent') { ctx.fillStyle = T.fillVal(sz.rfill); ctx.fillRect(cx - bx.w / 2, cy - bx.h / 2, bx.w, bx.h); }
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(U.rad(sz.angle));
@@ -423,7 +423,7 @@
       const ext = ui().check({ label: t('crop_extend'), value: crop.extend, onChange: (v) => { crop.extend = v; } });
       const bg = ui().select({
         label: t('fill_with'), value: crop.bg,
-        options: [{ v: '#ffffff', l: t('white') }, { v: 'transparent', l: t('transparent') }, { v: '#000000', l: t('black') }],
+        options: [{ v: '#ffffff', l: t('white') }, { v: 'transparent', l: t('transparent') }, { v: '#000000', l: t('black') }, { v: 'color', l: t('color') }],
         onChange: (v) => { crop.bg = v; },
       });
       body.appendChild(ui().section(t('crop_area'), asp.el, h('div', { class: 'cropsize' }, nw.el, nh.el, h('div', { class: 'refwrap' }, h('div', { class: 'refcap' }, t('crop_ref')), refGrid)), ext.el, bg.el,
@@ -546,7 +546,7 @@
     const r = crop.rect;
     if (!d || !r) return;
     if (r.w === d.w && r.h === d.h && r.x === 0 && r.y === 0) { PV.ui.toast(t('crop_nothing')); return; }
-    PV.edit.crop(d, r, crop.bg);
+    PV.edit.crop(d, r, T.fillVal(crop.bg));
     crop.rect = { x: 0, y: 0, w: d.w, h: d.h };
     PV.viewer.fitToWindow(d);
     T.renderPanel();

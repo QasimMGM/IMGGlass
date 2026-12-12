@@ -15,7 +15,7 @@
 
   const defaults = () => ({
     lang: 'ar', theme: 'dark', startLocation: 'pc', lastPath: '', viewMode: 'thumbs', thumbSize: 150,
-    winW: 0, winH: 0, capDelay: 0, capHide: true, showLabels: true, labelsMenu: true, labelsRail: true, labelsViewBar: true, labelsBrowseBar: true,
+    viewBg: 'default', autoUpdate: true, winW: 0, winH: 0, capDelay: 0, capHide: true, showLabels: true, labelsMenu: true, labelsRail: true, labelsViewBar: true, labelsBrowseBar: true,
     units: 'px', slideSeconds: 3, undoLimit: 50, shortcutsVer: 2,
     exportDirs: { single: '', batch: '', merge: '', capture: '' },
     favFolders: [], shortcuts: Object.assign({}, DEFAULT_SHORTCUTS),

@@ -13,12 +13,31 @@
     { id: 'ico', ext: 'ico', label: 'ICO', mime: 'image/x-icon' },
     { id: 'pdf', ext: 'pdf', label: 'PDF', mime: 'application/pdf' },
   ];
+  // turns one colour (with a tolerance) into transparency; edges fade smoothly
+  E.colorToAlpha = (canvas, hex, tol) => {
+    const W = canvas.width, H = canvas.height;
+    const out = U.makeCanvas(W, H);
+    const ctx = out.getContext('2d');
+    ctx.drawImage(canvas, 0, 0);
+    const img = ctx.getImageData(0, 0, W, H), d = img.data;
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || '#ffffff') || [0, 'ff', 'ff', 'ff'];
+    const r0 = parseInt(m[1], 16), g0 = parseInt(m[2], 16), b0 = parseInt(m[3], 16);
+    const T0 = U.clamp(tol, 0, 100) * 4.42; // 0..100 % of the largest colour distance (about 442)
+    const fe = Math.max(4, T0 * 0.25);
+    for (let i = 0; i < d.length; i += 4) {
+      const dist = Math.sqrt((d[i] - r0) ** 2 + (d[i + 1] - g0) ** 2 + (d[i + 2] - b0) ** 2);
+      if (dist <= T0) d[i + 3] = 0;
+      else if (dist < T0 + fe) d[i + 3] = Math.round(d[i + 3] * (dist - T0) / fe);
+    }
+    ctx.putImageData(img, 0, 0);
+    return out;
+  };
   // AVIF is offered only when this system's web view can encode it
   E.addAvif = () => { if (!E.FORMATS.some((f) => f.id === 'avif')) E.FORMATS.splice(E.FORMATS.findIndex((f) => f.id === 'tiff'), 0, { id: 'avif', ext: 'avif', label: 'AVIF', mime: 'image/avif' }); };
   E.format = (id) => E.FORMATS.find((f) => f.id === id) || E.FORMATS[0];
 
   E.defaults = () => ({
-    quality: 90, tiffCompression: 'deflate', avifQuality: 60, bg: '#ffffff', bmpBits: 24, gifColors: 256, webpQuality: 90,
+    quality: 90, pngRemove: false, pngColor: '#ffffff', pngTol: 12, tiffCompression: 'deflate', avifQuality: 60, bg: '#ffffff', bmpBits: 24, gifColors: 256, webpQuality: 90,
     icoSizes: [256, 128, 64, 48, 32, 16], pdfPage: 'fit', pdfW: 210, pdfH: 297, pdfOrient: 'auto', pdfMargin: 10,
   });
 
@@ -281,7 +300,7 @@
         return U.blobToBytes(await U.canvasToBlob(c, 'image/jpeg', U.clamp(o.quality, 1, 100) / 100));
       }
       case 'png':
-        return U.blobToBytes(await U.canvasToBlob(canvas, 'image/png'));
+        return U.blobToBytes(await U.canvasToBlob(o.pngRemove ? E.colorToAlpha(canvas, o.pngColor, o.pngTol) : canvas, 'image/png'));
       case 'webp': {
         const blob = await U.canvasToBlob(canvas, 'image/webp', U.clamp(o.webpQuality, 1, 100) / 100);
         if (blob.type !== 'image/webp') throw new Error('WEBP encoding is not supported here');

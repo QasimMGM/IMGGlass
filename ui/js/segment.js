@@ -194,6 +194,38 @@
     return S.maskToSize(m255, w, h, W, H, feather);
   };
 
+  // Remove one chosen colour (with a tolerance). edgeOnly: only the part of that colour connected to the
+  // outer border is removed (the same colour inside the picture stays); otherwise every matching pixel goes.
+  S.removeColor = (canvas, hex, tol = 28, feather = 1.2, edgeOnly = true) => {
+    const W = canvas.width, H = canvas.height;
+    const { c, img } = S.downscale(canvas, 2200);
+    const w = c.width, h = c.height, d = img.data;
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || '#ffffff') || [0, 'ff', 'ff', 'ff'];
+    const kr = parseInt(m[1], 16), kg = parseInt(m[2], 16), kb = parseInt(m[3], 16);
+    const lim2 = (tol * 2.2) ** 2;
+    const near = (p) => { const i = p * 4; return d[i + 3] < 8 || ((d[i] - kr) ** 2 + (d[i + 1] - kg) ** 2 + (d[i + 2] - kb) ** 2 <= lim2); };
+    const isBg = new Uint8Array(w * h);
+    if (!edgeOnly) { for (let p = 0; p < w * h; p++) isBg[p] = near(p) ? 1 : 0; }
+    else {
+      const stack = new Int32Array(w * h);
+      let sp = 0;
+      const seed = (p) => { if (!isBg[p] && near(p)) { isBg[p] = 1; stack[sp++] = p; } };
+      for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
+      while (sp) {
+        const p = stack[--sp];
+        const x = p % w, y = (p / w) | 0;
+        if (x > 0) seed(p - 1);
+        if (x < w - 1) seed(p + 1);
+        if (y > 0) seed(p - w);
+        if (y < h - 1) seed(p + w);
+      }
+    }
+    const m255 = new Uint8ClampedArray(w * h);
+    for (let p = 0; p < m255.length; p++) m255[p] = isBg[p] ? 0 : 255;
+    return S.maskToSize(m255, w, h, W, H, feather);
+  };
+
   // Apply an alpha mask (Uint8ClampedArray w*h) to a canvas -> new canvas with transparency
   S.applyAlpha = (canvas, alpha) => {
     const out = U.copyCanvas(canvas);

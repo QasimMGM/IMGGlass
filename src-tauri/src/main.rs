@@ -320,6 +320,28 @@ fn copy_paths(paths: Vec<String>, dest: String, move_files: bool) -> Result<Vec<
     Ok(result)
 }
 
+/// Copies everything inside `src` into `dest` (created if needed), overwriting files with the same name.
+/// Returns how many top-level items were copied. Used for backing up / restoring the AI model files.
+#[tauri::command]
+fn copy_contents(src: String, dest: String) -> Result<usize, String> {
+    let s = PathBuf::from(&src);
+    let d = PathBuf::from(&dest);
+    if !s.is_dir() {
+        return Err("source is not a folder".to_string());
+    }
+    if d.starts_with(&s) {
+        return Err("cannot copy a folder into itself".to_string());
+    }
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let mut n = 0usize;
+    for entry in fs::read_dir(&s).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        util::copy_recursively(&entry.path(), &d.join(entry.file_name())).map_err(|e| e.to_string())?;
+        n += 1;
+    }
+    Ok(n)
+}
+
 /// Moves items to the Recycle Bin (never deletes permanently).
 #[tauri::command]
 fn delete_paths(paths: Vec<String>) -> Result<(), String> {
@@ -400,6 +422,7 @@ fn main() {
             file_info,
             read_exif,
             copy_paths,
+            copy_contents,
             delete_paths,
             create_dir,
             rename_path,

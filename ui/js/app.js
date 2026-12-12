@@ -172,6 +172,32 @@
     await PV.browser.go('');
   }
 
+  // background colour behind the picture in the view area (to make white or black picture backgrounds stand out)
+  A.applyViewBg = () => {
+    const v = PV.settings.data.viewBg;
+    const col = { white: '#ffffff', black: '#000000', gray: '#7b7e84' }[v];
+    if (col) document.documentElement.style.setProperty('--viewbg', col); else document.documentElement.style.removeProperty('--viewbg');
+  };
+
+  // ---- update check against the GitHub releases of the program ----
+  const verNum = (s) => String(s || '').replace(/^[^0-9]*/, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const isNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  // silent: only speak when a newer version exists
+  A.checkUpdates = async (silent) => {
+    const C = PV_CONFIG;
+    try {
+      const res = await fetch('https://api.github.com/repos/' + C.repo + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
+      const tag = j.tag_name || '';
+      if (tag && isNewer(tag, C.version)) {
+        if (await PV.ui.confirm(t('update_available', tag.replace(/^v/i, '')), t('update_open'), t('later'))) PV.api.openSystem(C.releasesUrl).catch(() => {});
+      } else if (!silent) PV.ui.toast(t('up_to_date'), 3500);
+    } catch (e) {
+      if (!silent) { if (await PV.ui.confirm(t('update_failed'), t('update_open'), t('later'))) PV.api.openSystem(C.releasesUrl).catch(() => {}); }
+    }
+  };
+
   A.toggleBrowse = () => { if (state.mode === 'view') A.setMode('browse'); else if (state.cur) A.setMode('view'); };
 
   A.showPanel = (titleKey, el, menuId) => {
@@ -607,9 +633,11 @@
     const args = (await PV.api.launchArgs()).filter((p) => U.isImageExt(U.extname(p)));
     if (args.length) { for (const p of args) await A.openPath(p); }
     else if (PV.api.inTauri) { PV.browser.started = true; await startBrowse(); }
+    A.applyViewBg();
     await winReady;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     await PV.api.showWindow();
+    if (PV.api.inTauri && S.data.autoUpdate !== false) setTimeout(() => A.checkUpdates(true), 4000);
   };
 
   window.addEventListener('DOMContentLoaded', () => { A.init().catch((e) => { console.error(e); PV.api.showWindow(); document.body.appendChild(h('pre', { class: 'fatal' }, String(e.stack || e))); }); });

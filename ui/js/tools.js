@@ -198,6 +198,8 @@
     T.select(PV.state.tool);
     return true;
   };
+  // 'fill with' choice -> real colour ('color' = the fill colour currently chosen in the Colours tool)
+  T.fillVal = (v) => (v === 'color' ? ((PV.state.style && typeof PV.state.style.fill === 'string' && PV.state.style.fill) || '#ffffff') : v);
   T.restoreBtn = (cls) => PV.ui.btn({ label: PV.t('restore_changes'), icon: 'undo', cls: cls || '', onClick: () => T.restoreSession() });
   T.applyRow = (onApply, onReset) => h('div', { class: 'applyrow' },
     PV.ui.btn({ label: PV.t('apply'), icon: 'check', cls: 'primary cmp noic', onClick: onApply }),

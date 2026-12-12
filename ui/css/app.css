@@ -495,3 +495,4 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .about a { color: var(--accent); direction: ltr; unicode-bidi: isolate; text-decoration: underline; cursor: pointer; }
 .fmtgroup { margin-bottom: 10px; }
 .fmthead { font-weight: 600; color: var(--text); margin: 8px 0 4px; }
+#app.mode-view #stage { background: var(--viewbg, var(--panel)); }
