@@ -182,19 +182,38 @@
   // ---- update check against the GitHub releases of the program ----
   const verNum = (s) => String(s || '').replace(/^[^0-9]*/, '').split('.').map((n) => parseInt(n, 10) || 0);
   const isNewer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
-  // silent: only speak when a newer version exists
+  // silent: only speak when a newer version exists. When the user agrees the installer of the new version is
+  // downloaded and started (Windows asks for permission, then replaces the installed program).
   A.checkUpdates = async (silent) => {
     const C = PV_CONFIG;
+    let rel = null;
     try {
-      const res = await fetch('https://api.github.com/repos/' + C.repo + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const j = await res.json();
-      const tag = j.tag_name || '';
-      if (tag && isNewer(tag, C.version)) {
-        if (await PV.ui.confirm(t('update_available', tag.replace(/^v/i, '')), t('update_open'), t('later'))) PV.api.openSystem(C.releasesUrl).catch(() => {});
-      } else if (!silent) PV.ui.toast(t('up_to_date'), 3500);
+      // the list is fetched by the Windows helper script (the web view may block direct network access)
+      const tmp = PV.util.join((await PV.api.tempDir()) || '', 'imgglass-releases.json');
+      const r = await PV.api.runPs('download', [C.apiReleases || ('https://api.github.com/repos/' + C.repo + '/releases?per_page=10'), tmp]);
+      if (String(r).startsWith('ERROR:')) { const m = String(r); if (/404/.test(m)) { if (!silent) PV.ui.message(t('no_releases')); return; } throw new Error(m.replace(/^ERROR:\s*/, '')); }
+      const list = JSON.parse(new TextDecoder().decode(await PV.api.readBytes(tmp)));
+      rel = (Array.isArray(list) ? list : []).find((r) => !r.draft && r.tag_name);
+      if (!rel) { if (!silent) PV.ui.message(t('no_releases')); return; }
     } catch (e) {
-      if (!silent) { if (await PV.ui.confirm(t('update_failed'), t('update_open'), t('later'))) PV.api.openSystem(C.releasesUrl).catch(() => {}); }
+      if (!silent) { if (await PV.ui.confirm(t('update_failed') + '\n(' + String((e && e.message) || e) + ')', t('update_open'), t('later'))) PV.api.openSystem(C.releasesUrl).catch(() => {}); }
+      return;
+    }
+    const tag = rel.tag_name;
+    if (!isNewer(tag, C.version)) { if (!silent) PV.ui.toast(t('up_to_date'), 3500); return; }
+    const ver = tag.replace(/^v/i, '');
+    const assets = rel.assets || [];
+    const setup = assets.find((x) => /setup.*\.exe$/i.test(x.name)) || assets.find((x) => /\.exe$/i.test(x.name) && !/portable/i.test(x.name));
+    if (!setup) { if (await PV.ui.confirm(t('update_available', ver), t('update_open'), t('later'))) PV.api.openSystem(C.releasesUrl).catch(() => {}); return; }
+    if (!(await PV.ui.confirm(t('update_available_install', ver), t('update_install'), t('later')))) return;
+    try {
+      const dest = PV.util.join((await PV.api.tempDir()) || '', setup.name);
+      PV.ui.toast(t('update_downloading'), 60000);
+      const r = await PV.api.runPs('download', [setup.browser_download_url, dest]);
+      if (String(r).startsWith('ERROR:')) throw new Error(String(r).replace(/^ERROR:\s*/, ''));
+      await PV.api.openSystem(dest);
+    } catch (e) {
+      if (await PV.ui.confirm(t('update_failed') + '\n(' + String((e && e.message) || e) + ')', t('update_open'), t('later'))) PV.api.openSystem(C.releasesUrl).catch(() => {});
     }
   };
 
@@ -332,23 +351,32 @@
   }
 
   // ======================= thumbnail strip =======================
+  // the thumbnail strip is built once per folder (and language); later calls only move the highlight
+  let stripBuilt = null;
   function renderStrip() {
     const el = $('thumbs');
-    el.innerHTML = '';
     const f = state.folder;
     const show = state.mode === 'view' && f && f.files.length > 0;
     el.hidden = !show;
     if (!show) return;
-    const prev = ui().btn({ icon: 'chevl', cls: 'icononly stripnav', title: t('prev_image'), onClick: () => A.navigate(-1) });
-    const next = ui().btn({ icon: 'chevr', cls: 'icononly stripnav', title: t('next_image'), onClick: () => A.navigate(1) });
-    const track = h('div', { class: 'strip', id: 'striptrack' });
-    f.files.forEach((p, i) => track.appendChild(h('button', {
-      type: 'button', class: 'sthumb' + (i === f.index ? ' on' : ''), title: U.basename(p),
-      onclick: () => { if (i !== f.index) A.openInCurrent(p); },
-    }, U.pathImg(p, { loading: 'lazy', decoding: 'async', draggable: 'false' }))));
-    el.appendChild(prev); el.appendChild(track); el.appendChild(next);
-    const cur = track.querySelector('.on');
-    if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest' });
+    const key = f.dir + '|' + f.files.length + '|' + f.files[0] + '|' + f.files[f.files.length - 1] + '|' + PV.i18n.lang;
+    let track = el.querySelector('#striptrack');
+    if (!track || stripBuilt !== key) {
+      stripBuilt = key;
+      el.innerHTML = '';
+      const prev = ui().btn({ icon: 'chevl', cls: 'icononly stripnav', title: t('prev_image'), onClick: () => A.navigate(-1) });
+      const next = ui().btn({ icon: 'chevr', cls: 'icononly stripnav', title: t('next_image'), onClick: () => A.navigate(1) });
+      track = h('div', { class: 'strip', id: 'striptrack' });
+      f.files.forEach((p, i) => track.appendChild(h('button', {
+        type: 'button', class: 'sthumb', title: U.basename(p), dataset: { i },
+        onclick: () => { if (+track.querySelector('.on')?.dataset.i !== i) A.openInCurrent(p); },
+      }, U.pathImg(p, { decoding: 'async', draggable: 'false' }))));
+      el.appendChild(prev); el.appendChild(track); el.appendChild(next);
+    }
+    const old = track.querySelector('.on');
+    const cur = track.children[f.index];
+    if (old && old !== cur) old.classList.remove('on');
+    if (cur) { cur.classList.add('on'); cur.scrollIntoView({ inline: 'center', block: 'nearest' }); }
   }
   A.renderStrip = renderStrip;
 
@@ -553,7 +581,7 @@
     A.applyLabels();
     PV.tools.initGrips();
     PV.viewer.init($('cv'));
-    PV.codecs.probeAvif().then((ok) => { if (ok) PV.enc.addAvif(); });
+    setTimeout(() => PV.codecs.probeAvif().then((ok) => { if (ok) PV.enc.addAvif(); }), 4000);
     // window size: restore the last size, centred; save when the user resizes (not while maximised / full screen)
     const winReady = PV.api.restoreWindowSize(S.data.winW, S.data.winH);
     let winTimer = 0;

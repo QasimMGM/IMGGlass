@@ -19,6 +19,51 @@
     return U.join(dir, name);
   };
 
+  // colour box + eyedropper that works inside the export window: after pressing the eyedropper, click the
+  // preview picture (right side) to take the colour of that pixel; a small magnifier follows the pointer
+  const pngPicker = (o, changed) => {
+    const wrap = h('div');
+    const col = ui().color({ label: t('color'), value: o.pngColor, noPick: true, onInput: (v) => { o.pngColor = v; changed(); } });
+    let stop = null;
+    const btn = ui().btn({ icon: 'eyedrop', title: t('pick_from_image'), cls: 'icononly eyebtn', onClick: () => {
+      if (stop) { stop(); return; }
+      const cv = X.previewEl;
+      if (!cv || !cv.isConnected) return;
+      const mag = h('canvas', { width: 63, height: 63, style: { position: 'fixed', zIndex: 99999, width: '84px', height: '84px', border: '2px solid #fff', borderRadius: '50%', boxShadow: '0 0 0 1px #000, 0 2px 8px rgba(0,0,0,.5)', pointerEvents: 'none', imageRendering: 'pixelated', display: 'none', background: '#888' } });
+      document.body.appendChild(mag);
+      const px = (e) => {
+        const r = cv.getBoundingClientRect();
+        return [Math.min(cv.width - 1, Math.max(0, Math.floor((e.clientX - r.left) * cv.width / r.width))), Math.min(cv.height - 1, Math.max(0, Math.floor((e.clientY - r.top) * cv.height / r.height)))];
+      };
+      const move = (e) => {
+        const [x, y] = px(e);
+        mag.style.display = ''; mag.style.left = (e.clientX + 18) + 'px'; mag.style.top = (e.clientY + 18) + 'px';
+        const g = mag.getContext('2d'); g.clearRect(0, 0, 63, 63); g.imageSmoothingEnabled = false;
+        g.drawImage(cv, x - 4, y - 4, 9, 9, 0, 0, 63, 63);
+        g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(28.5, 28.5, 7, 7);
+      };
+      const down = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const [x, y] = px(e);
+        const p = cv.getContext('2d').getImageData(x, y, 1, 1).data;
+        if (p[3] > 0) { const hex = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); col.inp.value = hex; o.pngColor = hex; changed(); }
+        stop();
+      };
+      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); stop(); } };
+      cv.style.cursor = PV.viewer.eyeCursor();
+      cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true);
+      cv.addEventListener('pointerleave', () => { mag.style.display = 'none'; });
+      btn.classList.add('on');
+      PV.ui.toast(t('pick_preview_hint'));
+      stop = () => {
+        cv.style.cursor = ''; cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true);
+        mag.remove(); btn.classList.remove('on'); stop = null;
+      };
+    } });
+    wrap.appendChild(h('div', { class: 'colorwrap' }, col.el, btn));
+    return wrap;
+  };
+
   X.optionsUI = (state, onChange) => {
     const root = h('div');
     const box = h('div', { class: 'fmtopts' });
@@ -35,7 +80,7 @@
         box.appendChild(h('div', { class: 'hint' }, t('png_hint')));
         const rm = ui().check({ label: t('png_remove_color'), value: o.pngRemove, onChange: (v) => { o.pngRemove = v; rmBox.style.display = v ? '' : 'none'; changed(); } });
         const rmBox = h('div', { style: { display: o.pngRemove ? '' : 'none' } },
-          ui().color({ label: t('color'), value: o.pngColor, onInput: (v) => { o.pngColor = v; changed(); } }).el,
+          pngPicker(o, changed),
           ui().slider({ label: t('tolerance'), min: 0, max: 60, value: o.pngTol, unit: '%', onInput: (v) => { o.pngTol = v; changed(); } }).el);
         box.appendChild(rm.el); box.appendChild(rmBox);
       } else if (f === 'bmp') box.appendChild(ui().select({ label: t('bit_depth'), value: o.bmpBits, options: [{ v: 24, l: '24 bit' }, { v: 32, l: '32 bit (' + t('with_alpha') + ')' }], onChange: (v) => { o.bmpBits = +v; changed(); } }).el);
@@ -248,6 +293,7 @@
     const cfg = { merge: !!opts.merge, dirBatch: PV.settings.data.exportDirs.batch || '', dirMerge: PV.settings.data.exportDirs.merge || '', last: '', naming: 'same', text: '', start: 1, onePdf: false };
     const cache = new Map();
     const preview = h('canvas', { class: 'mergeprev' });
+    X.previewEl = preview;
     const info = h('div', { class: 'estimate' });
     const pvHint = h('div', { class: 'hint pad' });
     right.appendChild(h('div', { class: 'ptitle' }, t('preview'))); right.appendChild(h('div', { class: 'exprev' }, preview, pvHint)); right.appendChild(info);

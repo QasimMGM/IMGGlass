@@ -403,10 +403,39 @@
       runThumb(p, i).finally(() => { thumbBusy--; pump(); });
     }
   };
-  // <img> for a file path; TIFF / HEIC get a generated thumbnail
+  // <img> for a file path; TIFF / HEIC get a generated thumbnail.
+  // Pictures are loaded only when they come near the screen, and only a few at a time, so that a folder of big
+  // photos does not make the program busy decoding hundreds of full-size files for tiny thumbnails.
+  const MAX_LOADS = 3;
+  const loadQ = [];
+  let loading = 0;
+  const loadPump = () => {
+    while (loading < MAX_LOADS && loadQ.length) {
+      const img = loadQ.shift();
+      if (!img.isConnected) continue; // removed meanwhile (the strip / list was rebuilt)
+      loading++;
+      const done = () => { loading--; loadPump(); };
+      img.addEventListener('load', done, { once: true });
+      img.addEventListener('error', done, { once: true });
+      img.src = img._url;
+    }
+  };
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target);
+      const img = e.target;
+      if (img._special) { thumbWait.push([img._path, img]); pump(); } else { loadQ.push(img); loadPump(); }
+    }
+  }, { rootMargin: '300px' }) : null;
   U.pathImg = (path, props) => {
     const img = PV.h('img', props || {});
-    if (K.isSpecial(U.extname(path))) { thumbWait.push([path, img]); pump(); } else img.src = PV.api.fileUrl(path);
+    img.removeAttribute('loading');
+    img._path = path;
+    img._special = K.isSpecial(U.extname(path));
+    img._url = img._special ? '' : PV.api.fileUrl(path);
+    if (io) io.observe(img);
+    else if (img._special) { thumbWait.push([path, img]); pump(); } else img.src = img._url;
     return img;
   };
 })();

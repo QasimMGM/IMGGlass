@@ -185,7 +185,7 @@ fn get_launch_args() -> Vec<String> {
 }
 
 #[tauri::command]
-fn list_dir(path: String) -> Result<Vec<DirEntryInfo>, String> {
+async fn list_dir(path: String) -> Result<Vec<DirEntryInfo>, String> {
     let rd = fs::read_dir(&path).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for entry in rd {
@@ -219,19 +219,19 @@ fn list_dir(path: String) -> Result<Vec<DirEntryInfo>, String> {
 }
 
 #[tauri::command]
-fn list_drives() -> Vec<DriveInfo> {
+async fn list_drives() -> Vec<DriveInfo> {
     drives_impl()
 }
 
 #[tauri::command]
-fn read_file(path: String) -> Result<tauri::ipc::Response, String> {
+async fn read_file(path: String) -> Result<tauri::ipc::Response, String> {
     let data = fs::read(&path).map_err(|e| e.to_string())?;
     Ok(tauri::ipc::Response::new(data))
 }
 
 /// Raw body = file bytes, header "x-path" = encodeURIComponent(path)
 #[tauri::command]
-fn write_file(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+async fn write_file(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let data = match request.body() {
         tauri::ipc::InvokeBody::Raw(d) => d,
         _ => return Err("missing data".to_string()),
@@ -251,7 +251,7 @@ fn write_file(request: tauri::ipc::Request<'_>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn file_info(path: String) -> Result<FileInfo, String> {
+async fn file_info(path: String) -> Result<FileInfo, String> {
     let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
     Ok(FileInfo {
         size: meta.len(),
@@ -261,7 +261,7 @@ fn file_info(path: String) -> Result<FileInfo, String> {
 }
 
 #[tauri::command]
-fn read_exif(path: String) -> Result<Vec<ExifItem>, String> {
+async fn read_exif(path: String) -> Result<Vec<ExifItem>, String> {
     let file = fs::File::open(&path).map_err(|e| e.to_string())?;
     let mut reader = std::io::BufReader::new(file);
     let exif = match exif::Reader::new().read_from_container(&mut reader) {
@@ -282,7 +282,7 @@ fn read_exif(path: String) -> Result<Vec<ExifItem>, String> {
 }
 
 #[tauri::command]
-fn copy_paths(paths: Vec<String>, dest: String, move_files: bool) -> Result<Vec<String>, String> {
+async fn copy_paths(paths: Vec<String>, dest: String, move_files: bool) -> Result<Vec<String>, String> {
     let dest_dir = PathBuf::from(&dest);
     if !dest_dir.is_dir() {
         return Err("destination is not a folder".to_string());
@@ -323,7 +323,7 @@ fn copy_paths(paths: Vec<String>, dest: String, move_files: bool) -> Result<Vec<
 /// Copies everything inside `src` into `dest` (created if needed), overwriting files with the same name.
 /// Returns how many top-level items were copied. Used for backing up / restoring the AI model files.
 #[tauri::command]
-fn copy_contents(src: String, dest: String) -> Result<usize, String> {
+async fn copy_contents(src: String, dest: String) -> Result<usize, String> {
     let s = PathBuf::from(&src);
     let d = PathBuf::from(&dest);
     if !s.is_dir() {
@@ -344,7 +344,7 @@ fn copy_contents(src: String, dest: String) -> Result<usize, String> {
 
 /// Moves items to the Recycle Bin (never deletes permanently).
 #[tauri::command]
-fn delete_paths(paths: Vec<String>) -> Result<(), String> {
+async fn delete_paths(paths: Vec<String>) -> Result<(), String> {
     for p in paths {
         trash::delete(&p).map_err(|e| e.to_string())?;
     }
@@ -352,12 +352,12 @@ fn delete_paths(paths: Vec<String>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn create_dir(path: String) -> Result<(), String> {
+async fn create_dir(path: String) -> Result<(), String> {
     fs::create_dir_all(&path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn rename_path(from: String, to: String) -> Result<(), String> {
+async fn rename_path(from: String, to: String) -> Result<(), String> {
     fs::rename(&from, &to).map_err(|e| e.to_string())
 }
 
