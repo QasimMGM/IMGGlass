@@ -127,16 +127,18 @@
       const move = (e) => { const [x, y] = px(e); UI.mag.show(raw(), x, y, e.clientX, e.clientY); };
       const down = (e) => {
         e.preventDefault(); e.stopPropagation();
+        if (e.button === 2) { end(); return; }
         const [x, y] = px(e);
         const p = raw().getContext('2d').getImageData(x, y, 1, 1).data;
-        if (p[3] > 0) { const hex = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); end(); cb(hex); } else PV.ui.toast(PV.t('pick_transparent'));
+        if (p[3] > 0) { const hex = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); cb(hex); } else PV.ui.toast(PV.t('pick_transparent'));
       };
       const leave = () => UI.mag.hide();
       cv.style.cursor = PV.viewer.eyeCursor();
-      cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', down, true); cv.addEventListener('pointerleave', leave);
-      cleanups.push(() => { cv.style.cursor = ''; cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerdown', down, true); cv.removeEventListener('pointerleave', leave); });
+      const noMenu = (e) => e.preventDefault();
+      cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', down, true); cv.addEventListener('pointerleave', leave); cv.addEventListener('contextmenu', noMenu);
+      cleanups.push(() => { cv.style.cursor = ''; cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerdown', down, true); cv.removeEventListener('pointerleave', leave); cv.removeEventListener('contextmenu', noMenu); });
     } else {
-      PV.state.pick = { cb: (c) => { end(); cb(c); }, end };
+      PV.state.pick = { cb, end }; // stays active: pick as many colours as you like
       PV.viewer.canvas.style.cursor = PV.viewer.eyeCursor();
     }
     PV.ui.toast(PV.t(src ? 'pick_preview_hint' : 'pick_hint'));

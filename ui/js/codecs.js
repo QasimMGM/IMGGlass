@@ -406,6 +406,42 @@
   // <img> for a file path; TIFF / HEIC get a generated thumbnail.
   // Pictures are loaded only when they come near the screen, and only a few at a time, so that a folder of big
   // photos does not make the program busy decoding hundreds of full-size files for tiny thumbnails.
+  // JPEG photos usually carry a small preview inside (EXIF): showing it is almost instant
+  const embCache = new Map();
+  const ORIENT = { 2: [-1, 0, 0, 1, 1, 0], 3: [-1, 0, 0, -1, 1, 1], 4: [1, 0, 0, -1, 0, 1], 5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, 1, 0], 7: [0, -1, -1, 0, 1, 1], 8: [0, -1, 1, 0, 0, 1] };
+  K.embeddedThumb = async (path) => {
+    if (embCache.has(path)) return embCache.get(path);
+    let url = null;
+    try {
+      const b = await PV.api.readThumb(path);
+      if (b && b.length > 100) {
+        const bmp = await createImageBitmap(new Blob([b.subarray(1)], { type: 'image/jpeg' }));
+        const o = b[0], m = ORIENT[o];
+        const sw = o >= 5 && o <= 8;
+        const w = sw ? bmp.height : bmp.width, h = sw ? bmp.width : bmp.height;
+        const cv = U.makeCanvas(w, h), g = cv.getContext('2d');
+        if (m) g.setTransform(m[0], m[1], m[2], m[3], m[4] * w, m[5] * h);
+        g.drawImage(bmp, 0, 0);
+        if (bmp.close) bmp.close();
+        url = URL.createObjectURL(await U.canvasToBlob(cv, 'image/jpeg', 0.88));
+      }
+    } catch (e) { url = null; }
+    embCache.set(path, url);
+    return url;
+  };
+  const embQ = [];
+  let embBusy = 0;
+  const embPump = () => {
+    while (embBusy < 6 && embQ.length) {
+      const img = embQ.shift();
+      if (!img.isConnected) continue;
+      embBusy++;
+      K.embeddedThumb(img._path).then((url) => {
+        if (!img.isConnected) return;
+        if (url) img.src = url; else { loadQ.push(img); loadPump(); }
+      }).finally(() => { embBusy--; embPump(); });
+    }
+  };
   const MAX_LOADS = 3;
   const loadQ = [];
   let loading = 0;
@@ -425,7 +461,7 @@
       if (!e.isIntersecting) continue;
       io.unobserve(e.target);
       const img = e.target;
-      if (img._special) { thumbWait.push([img._path, img]); pump(); } else { loadQ.push(img); loadPump(); }
+      if (img._special) { thumbWait.push([img._path, img]); pump(); } else if (img._embed) { embQ.push(img); embPump(); } else { loadQ.push(img); loadPump(); }
     }
   }, { rootMargin: '300px' }) : null;
   U.pathImg = (path, props) => {
@@ -434,6 +470,9 @@
     img._path = path;
     img._special = K.isSpecial(U.extname(path));
     img._url = img._special ? '' : PV.api.fileUrl(path);
+    const cls = String((props && props.class) || '');
+    // small thumbnails use the picture stored inside JPEG photos; big previews (properties) use the real file
+    img._embed = PV.api.inTauri && /\.jpe?g$/i.test(path) && !/propthumb/.test(cls) && (!/thumbimg/.test(cls) || (PV.settings.data.thumbSize || 140) <= 200);
     if (io) io.observe(img);
     else if (img._special) { thumbWait.push([path, img]); pump(); } else img.src = img._url;
     return img;

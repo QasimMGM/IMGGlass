@@ -16,6 +16,7 @@
     listDir: (path) => invoke('list_dir', { path }),
     listDrives: () => invoke('list_drives').catch(() => []),
     fileInfo: (path) => invoke('file_info', { path }),
+    readThumb: async (path) => { try { const b = await invoke('read_thumb', { path }); return b ? new Uint8Array(b instanceof ArrayBuffer ? b : b.buffer || b) : null; } catch (e) { return null; } },
     readExif: (path) => invoke('read_exif', { path }).catch(() => []),
     createDir: (path) => invoke('create_dir', { path }),
     renamePath: (from, to) => invoke('rename_path', { from, to }),

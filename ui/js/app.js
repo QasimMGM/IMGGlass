@@ -35,11 +35,39 @@
     if (state.folder.index < 0) { state.folder.files.push(path); state.folder.index = state.folder.files.length - 1; }
   }
 
+  // ---- look-ahead: the next and previous pictures of the folder are decoded in the background ----
+  const pre = new Map(); // path -> Promise<{ canvas, size }>
+  const takePreloaded = (path) => {
+    const key = path.toLowerCase();
+    const p = pre.get(key);
+    if (p) { pre.delete(key); return p.catch(() => PV.api.loadCanvas(path)); }
+    return PV.api.loadCanvas(path);
+  };
+  let preTimer = null;
+  const preloadNeighbours = (dir) => {
+    clearTimeout(preTimer);
+    preTimer = setTimeout(() => {
+      const f = state.folder;
+      if (!f || state.mode !== 'view' || f.files.length < 2 || f.index < 0) return;
+      const n = f.files.length;
+      const want = [f.files[(f.index + (dir || 1) + n) % n], f.files[(f.index - (dir || 1) + n) % n]].filter((p) => p && p !== f.files[f.index]);
+      const keep = new Set(want.map((p) => p.toLowerCase()));
+      for (const k of [...pre.keys()]) if (!keep.has(k)) pre.delete(k);
+      want.forEach((p) => {
+        const k = p.toLowerCase();
+        if (pre.has(k) || A.docByPath(p) || PV.codecs.isSpecial(U.extname(p))) return;
+        pre.set(k, PV.api.loadCanvas(p));
+        pre.get(k).catch(() => pre.delete(k));
+      });
+    }, 250);
+  };
+  A.preloadNeighbours = preloadNeighbours;
+
   A.openPath = async (path, opts = {}) => {
     const ex = A.docByPath(path);
     if (ex && !opts.replace) { A.switchDoc(ex); A.setMode('view'); return ex; }
     try {
-      const { canvas, size } = await PV.api.loadCanvas(path);
+      const { canvas, size } = await takePreloaded(path);
       const d = new PV.Doc({ canvas, name: U.basename(path), path, fileSize: size });
       if (opts.replace && state.cur) {
         const i = state.docs.indexOf(state.cur);
@@ -77,6 +105,7 @@
     if (d) PV.viewer.fitToWindow(d);
     renderTabs(); renderStrip(); renderBar(); updateTitle(); updateEmpty();
     PV.viewer.requestRender();
+    if (d && d.path) preloadNeighbours(navDir);
   };
 
   A.closeDoc = async (d) => {
@@ -135,10 +164,12 @@
   const E_OK = (ext) => ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'bmp', 'gif', 'webp', 'ico', 'pdf', 'tif', 'tiff'].includes(ext);
 
   // ======================= navigation (view mode) =======================
+  let navDir = 1;
   A.navigate = async (delta) => {
     const f = state.folder;
     if (!f || f.files.length < 2) return;
     const i = (f.index + delta + f.files.length) % f.files.length;
+    navDir = delta < 0 ? -1 : 1;
     await A.openInCurrent(f.files[i]);
   };
 
@@ -165,7 +196,7 @@
     }
     if (mode === 'view') { activeMenu = null; PV.viewer.resize(); PV.viewer.requestRender(); }
     renderBar(); renderStrip(); renderMenu(); updateTitle();
-    if (mode === 'view' && state.cur) PV.viewer.fitToWindow(state.cur);
+    if (mode === 'view' && state.cur) { PV.viewer.fitToWindow(state.cur); if (state.cur.path) preloadNeighbours(navDir); }
   };
 
   async function startBrowse() {

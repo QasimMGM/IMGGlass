@@ -256,11 +256,11 @@
     if (!d) return;
     V.canvas.setPointerCapture(e.pointerId);
     const pt = V.toImage(e);
-    if (PV.state.pick && e.button === 0) {
+    if (PV.state.pick) {
+      // the eyedropper stays active; right button (or pressing its icon again / Esc) turns it off
       const pk = PV.state.pick;
-      PV.state.pick = null;
-      pk.cb(V.sample(pt.x, pt.y));
-      return;
+      if (e.button === 2) { if (pk.end) pk.end(); else PV.state.pick = null; return; }
+      if (e.button === 0) { pk.cb(V.sample(pt.x, pt.y)); return; }
     }
     if (e.button === 1 || (e.button === 0 && V.spaceDown)) {
       panning = { x: e.clientX, y: e.clientY, px: d.px, py: d.py };

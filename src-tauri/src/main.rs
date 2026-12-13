@@ -281,6 +281,37 @@ async fn read_exif(path: String) -> Result<Vec<ExifItem>, String> {
     Ok(out)
 }
 
+/// The small preview picture stored inside most camera / phone JPEG photos (read in a moment, no decoding of the
+/// big picture). Result: first byte = EXIF orientation (1-8), the rest = the small JPEG.
+#[tauri::command]
+async fn read_thumb(path: String) -> Result<tauri::ipc::Response, String> {
+    let file = fs::File::open(&path).map_err(|e| e.to_string())?;
+    let mut reader = std::io::BufReader::new(file);
+    let exif = exif::Reader::new()
+        .read_from_container(&mut reader)
+        .map_err(|e| e.to_string())?;
+    let off = exif
+        .get_field(exif::Tag::JPEGInterchangeFormat, exif::In::THUMBNAIL)
+        .and_then(|f| f.value.get_uint(0))
+        .ok_or_else(|| "no thumbnail".to_string())? as usize;
+    let len = exif
+        .get_field(exif::Tag::JPEGInterchangeFormatLength, exif::In::THUMBNAIL)
+        .and_then(|f| f.value.get_uint(0))
+        .ok_or_else(|| "no thumbnail".to_string())? as usize;
+    let buf = exif.buf();
+    if len < 100 || off.checked_add(len).map_or(true, |end| end > buf.len()) {
+        return Err("bad thumbnail".to_string());
+    }
+    let orient = exif
+        .get_field(exif::Tag::Orientation, exif::In::PRIMARY)
+        .and_then(|f| f.value.get_uint(0))
+        .unwrap_or(1) as u8;
+    let mut out = Vec::with_capacity(len + 1);
+    out.push(orient);
+    out.extend_from_slice(&buf[off..off + len]);
+    Ok(tauri::ipc::Response::new(out))
+}
+
 #[tauri::command]
 async fn copy_paths(paths: Vec<String>, dest: String, move_files: bool) -> Result<Vec<String>, String> {
     let dest_dir = PathBuf::from(&dest);
@@ -421,6 +452,7 @@ fn main() {
             write_file,
             file_info,
             read_exif,
+            read_thumb,
             copy_paths,
             copy_contents,
             delete_paths,
