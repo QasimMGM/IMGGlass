@@ -106,7 +106,7 @@
   // main picture. btn is highlighted while picking; Esc cancels. cb(hex) gets the chosen colour.
   UI.startPick = (btn, cb) => {
     if (pickEnd) { const was = pickEnd.btn === btn; pickEnd(); if (was) return; }
-    const src = UI.pickSource && UI.pickSource.el && UI.pickSource.el.isConnected ? UI.pickSource : null;
+    const src = UI.pickSource && UI.pickSource.el && UI.pickSource.el.isConnected && UI.pickSource.el.getClientRects().length ? UI.pickSource : null; // only while the export window is really on screen
     if (!src && !PV.state.cur) return;
     const cleanups = [];
     const end = () => {
