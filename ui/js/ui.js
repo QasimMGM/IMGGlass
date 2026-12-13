@@ -81,6 +81,67 @@
     return { el: h('label', { class: 'check' }, cb, h('span', null, label)), cb, get: () => cb.checked, set: (v) => { cb.checked = !!v; } };
   };
 
+  // ---- eyedropper helpers (shared by every colour box in the program) ----
+  // a round magnifier that follows the pointer while picking a colour
+  const mag = { el: null };
+  UI.mag = {
+    show(src, sx, sy, cx, cy) {
+      if (!mag.el) {
+        mag.el = h('canvas', { width: 63, height: 63, style: { position: 'fixed', zIndex: 99999, width: '84px', height: '84px', border: '2px solid #fff', borderRadius: '50%', boxShadow: '0 0 0 1px #000, 0 2px 8px rgba(0,0,0,.5)', pointerEvents: 'none', imageRendering: 'pixelated', background: '#888' } });
+        document.body.appendChild(mag.el);
+      }
+      const e = mag.el;
+      e.style.left = Math.min(window.innerWidth - 90, cx + 18) + 'px'; e.style.top = Math.min(window.innerHeight - 90, cy + 18) + 'px';
+      const g = e.getContext('2d'); g.clearRect(0, 0, 63, 63); g.imageSmoothingEnabled = false;
+      g.drawImage(src, Math.round(sx) - 4, Math.round(sy) - 4, 9, 9, 0, 0, 63, 63);
+      g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(28.5, 28.5, 7, 7);
+      g.strokeStyle = '#fff'; g.strokeRect(27.5, 27.5, 9, 9);
+    },
+    hide() { if (mag.el) { mag.el.remove(); mag.el = null; } },
+  };
+  UI.pickSource = null; // set by the export window: { el: preview canvas, raw: () => canvas without effects }
+  let pickEnd = null;
+  UI.cancelPick = () => { if (pickEnd) pickEnd(); };
+  // Starts picking a colour: from the preview picture when the export window is open, otherwise from the
+  // main picture. btn is highlighted while picking; Esc cancels. cb(hex) gets the chosen colour.
+  UI.startPick = (btn, cb) => {
+    if (pickEnd) { const was = pickEnd.btn === btn; pickEnd(); if (was) return; }
+    const src = UI.pickSource && UI.pickSource.el && UI.pickSource.el.isConnected ? UI.pickSource : null;
+    if (!src && !PV.state.cur) return;
+    const cleanups = [];
+    const end = () => {
+      cleanups.forEach((f) => f()); UI.mag.hide();
+      if (btn) btn.classList.remove('on');
+      if (!src) { PV.state.pick = null; if (PV.viewer.canvas) PV.viewer.canvas.style.cursor = ''; }
+      pickEnd = null;
+    };
+    end.btn = btn;
+    pickEnd = end;
+    if (btn) btn.classList.add('on');
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(); } };
+    window.addEventListener('keydown', key, true); cleanups.push(() => window.removeEventListener('keydown', key, true));
+    if (src) {
+      const cv = src.el;
+      const px = (e) => { const r = cv.getBoundingClientRect(); return [Math.min(cv.width - 1, Math.max(0, Math.floor((e.clientX - r.left) * cv.width / r.width))), Math.min(cv.height - 1, Math.max(0, Math.floor((e.clientY - r.top) * cv.height / r.height)))]; };
+      const raw = () => (src.raw && src.raw()) || cv;
+      const move = (e) => { const [x, y] = px(e); UI.mag.show(raw(), x, y, e.clientX, e.clientY); };
+      const down = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const [x, y] = px(e);
+        const p = raw().getContext('2d').getImageData(x, y, 1, 1).data;
+        if (p[3] > 0) { const hex = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); end(); cb(hex); } else PV.ui.toast(PV.t('pick_transparent'));
+      };
+      const leave = () => UI.mag.hide();
+      cv.style.cursor = PV.viewer.eyeCursor();
+      cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', down, true); cv.addEventListener('pointerleave', leave);
+      cleanups.push(() => { cv.style.cursor = ''; cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerdown', down, true); cv.removeEventListener('pointerleave', leave); });
+    } else {
+      PV.state.pick = { cb: (c) => { end(); cb(c); }, end };
+      PV.viewer.canvas.style.cursor = PV.viewer.eyeCursor();
+    }
+    PV.ui.toast(PV.t(src ? 'pick_preview_hint' : 'pick_hint'));
+  };
+
   // colour input with a built-in eyedropper (picks from the image, including objects)
   UI.color = ({ label, value, onInput, onChange, noPick }) => {
     const inp = h('input', { type: 'color', value: value || '#000000', class: 'colorin' });
@@ -90,10 +151,7 @@
     if (!noPick) {
       const pickBtn = UI.btn({ icon: 'eyedrop', title: PV.t('eyedropper'), cls: 'icononly eyebtn', onClick: (ev) => {
         ev.preventDefault();
-        if (!PV.state.cur) return;
-        PV.state.pick = { cb: (c) => { inp.value = c; onInput && onInput(c); onChange && onChange(c); PV.viewer.canvas.style.cursor = ''; PV.viewer.requestRender(); } };
-        PV.viewer.canvas.style.cursor = PV.viewer.eyeCursor();
-        PV.ui.toast(PV.t('pick_hint'));
+        UI.startPick(pickBtn, (c) => { inp.value = c; onInput && onInput(c); onChange && onChange(c); if (PV.viewer) PV.viewer.requestRender(); });
       } });
       el = h('span', { class: 'colorwrap' }, inp, pickBtn);
     }

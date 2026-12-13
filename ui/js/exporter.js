@@ -19,50 +19,8 @@
     return U.join(dir, name);
   };
 
-  // colour box + eyedropper that works inside the export window: after pressing the eyedropper, click the
-  // preview picture (right side) to take the colour of that pixel; a small magnifier follows the pointer
-  const pngPicker = (o, changed) => {
-    const wrap = h('div');
-    const col = ui().color({ label: t('color'), value: o.pngColor, noPick: true, onInput: (v) => { o.pngColor = v; changed(); } });
-    let stop = null;
-    const btn = ui().btn({ icon: 'eyedrop', title: t('pick_from_image'), cls: 'icononly eyebtn', onClick: () => {
-      if (stop) { stop(); return; }
-      const cv = X.previewEl;
-      if (!cv || !cv.isConnected) return;
-      const mag = h('canvas', { width: 63, height: 63, style: { position: 'fixed', zIndex: 99999, width: '84px', height: '84px', border: '2px solid #fff', borderRadius: '50%', boxShadow: '0 0 0 1px #000, 0 2px 8px rgba(0,0,0,.5)', pointerEvents: 'none', imageRendering: 'pixelated', display: 'none', background: '#888' } });
-      document.body.appendChild(mag);
-      const px = (e) => {
-        const r = cv.getBoundingClientRect();
-        return [Math.min(cv.width - 1, Math.max(0, Math.floor((e.clientX - r.left) * cv.width / r.width))), Math.min(cv.height - 1, Math.max(0, Math.floor((e.clientY - r.top) * cv.height / r.height)))];
-      };
-      const move = (e) => {
-        const [x, y] = px(e);
-        mag.style.display = ''; mag.style.left = (e.clientX + 18) + 'px'; mag.style.top = (e.clientY + 18) + 'px';
-        const g = mag.getContext('2d'); g.clearRect(0, 0, 63, 63); g.imageSmoothingEnabled = false;
-        g.drawImage(cv, x - 4, y - 4, 9, 9, 0, 0, 63, 63);
-        g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(28.5, 28.5, 7, 7);
-      };
-      const down = (e) => {
-        e.preventDefault(); e.stopPropagation();
-        const [x, y] = px(e);
-        const p = cv.getContext('2d').getImageData(x, y, 1, 1).data;
-        if (p[3] > 0) { const hex = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); col.inp.value = hex; o.pngColor = hex; changed(); }
-        stop();
-      };
-      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); stop(); } };
-      cv.style.cursor = PV.viewer.eyeCursor();
-      cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true);
-      cv.addEventListener('pointerleave', () => { mag.style.display = 'none'; });
-      btn.classList.add('on');
-      PV.ui.toast(t('pick_preview_hint'));
-      stop = () => {
-        cv.style.cursor = ''; cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true);
-        mag.remove(); btn.classList.remove('on'); stop = null;
-      };
-    } });
-    wrap.appendChild(h('div', { class: 'colorwrap' }, col.el, btn));
-    return wrap;
-  };
+  // colour box for "remove colour": its eyedropper picks from the preview picture (see UI.startPick)
+  const pngPicker = (o, changed) => ui().color({ label: t('color'), value: o.pngColor, onInput: (v) => { o.pngColor = v; changed(); } }).el;
 
   X.optionsUI = (state, onChange) => {
     const root = h('div');
@@ -293,7 +251,8 @@
     const cfg = { merge: !!opts.merge, dirBatch: PV.settings.data.exportDirs.batch || '', dirMerge: PV.settings.data.exportDirs.merge || '', last: '', naming: 'same', text: '', start: 1, onePdf: false };
     const cache = new Map();
     const preview = h('canvas', { class: 'mergeprev' });
-    X.previewEl = preview;
+    let rawPrev = null;
+    ui().pickSource = { el: preview, raw: () => rawPrev };
     const info = h('div', { class: 'estimate' });
     const pvHint = h('div', { class: 'hint pad' });
     right.appendChild(h('div', { class: 'ptitle' }, t('preview'))); right.appendChild(h('div', { class: 'exprev' }, preview, pvHint)); right.appendChild(info);
@@ -306,6 +265,9 @@
       const k = Math.min(1, 900 / w, 640 / hgt);
       cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(hgt * k));
       const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); draw(g, k);
+      // "remove colour" for PNG is shown live on the preview; rawPrev keeps the untouched picture for the eyedropper
+      rawPrev = U.copyCanvas(cv);
+      if (state.fmt === 'png' && state.opts.pngRemove) { const fx = PV.enc.colorToAlpha(rawPrev, state.opts.pngColor, state.opts.pngTol); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(fx, 0, 0); }
     };
     const getImgs = async () => { const out = []; for (const it of list.items) { const key = it.path || it.id; if (!cache.has(key)) cache.set(key, await loadItem(it)); out.push(cache.get(key)); } return out; };
     const refresh = U.debounce(async () => {
@@ -356,7 +318,7 @@
     left.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('merge_images')), mergeChk.el, mergeBody));
 
     // ----- output section -----
-    const optsUI = X.optionsUI(state, () => syncPdf());
+    const optsUI = X.optionsUI(state, () => { syncPdf(); re(); });
     const pdfChk = ui().check({ label: t('one_pdf'), value: cfg.onePdf, onChange: (v) => { cfg.onePdf = v; } });
     const syncPdf = () => { pdfChk.el.style.display = state.fmt === 'pdf' && !cfg.merge ? '' : 'none'; };
     const naming = ui().select({

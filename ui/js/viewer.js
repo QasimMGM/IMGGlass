@@ -23,6 +23,7 @@
     new ResizeObserver(() => { V.resize(); }).observe(canvas.parentElement);
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerleave', () => { if (PV.state.pick) PV.ui.mag.hide(); });
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointercancel', onUp);
     canvas.addEventListener('wheel', onWheel, { passive: false });
@@ -292,7 +293,7 @@
       return;
     }
     const tool = PV.tools.current();
-    if (PV.state.pick) V.canvas.style.cursor = V.eyeCursor();
+    if (PV.state.pick) { V.canvas.style.cursor = V.eyeCursor(); const r = V.canvas.getBoundingClientRect(); PV.ui.mag.show(V.canvas, (e.clientX - r.left) * V.canvas.width / r.width, (e.clientY - r.top) * V.canvas.height / r.height, e.clientX, e.clientY); }
     else if (toolDrag && tool && tool.pointerMove) tool.pointerMove(pt, e);
     else if (tool && tool.hover) tool.hover(pt, e);
     else V.canvas.style.cursor = panning ? 'grabbing' : (tool && tool.cursor ? tool.cursor : 'grab');

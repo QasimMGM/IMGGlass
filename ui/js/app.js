@@ -191,7 +191,7 @@
       // the list is fetched by the Windows helper script (the web view may block direct network access)
       const tmp = PV.util.join((await PV.api.tempDir()) || '', 'imgglass-releases.json');
       const r = await PV.api.runPs('download', [C.apiReleases || ('https://api.github.com/repos/' + C.repo + '/releases?per_page=10'), tmp]);
-      if (String(r).startsWith('ERROR:')) { const m = String(r); if (/404/.test(m)) { if (!silent) PV.ui.message(t('no_releases')); return; } throw new Error(m.replace(/^ERROR:\s*/, '')); }
+      if (String(r).startsWith('ERROR:')) { const m = String(r); if (/404/.test(m)) { if (!silent) PV.ui.message(t('releases_404')); return; } throw new Error(m.replace(/^ERROR:\s*/, '')); }
       const list = JSON.parse(new TextDecoder().decode(await PV.api.readBytes(tmp)));
       rel = (Array.isArray(list) ? list : []).find((r) => !r.draft && r.tag_name);
       if (!rel) { if (!silent) PV.ui.message(t('no_releases')); return; }

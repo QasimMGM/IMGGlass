@@ -864,4 +864,6 @@ PV.i18n.add({
   "models_restore_done": ["تمت استعادة {0} عنصر.", "Restored {0} item(s)."],
   "pick_preview_hint": ["انقر على نقطة في صورة المعاينة لأخذ لونها (Esc للإلغاء)", "Click a point on the preview picture to take its colour (Esc to cancel)"],
   "no_releases": ["لا يوجد إصدار منشور في صفحة الإصدارات بعد، لذلك لا توجد تحديثات.", "No release has been published on the releases page yet, so there are no updates."],
+  "pick_transparent": ["هذه النقطة شفافة، اختر نقطة أخرى.", "That point is transparent, pick another one."],
+  "releases_404": ["تعذّر الوصول إلى قائمة الإصدارات على GitHub (خطأ 404). يحدث هذا غالباً عندما يكون المستودع خاصاً (Private)، فلا يستطيع البرنامج رؤية إصداراته. اجعل المستودع عاماً (Public) ثم أعد المحاولة.", "Could not reach the releases list on GitHub (error 404). This usually happens when the repository is Private, so the program cannot see its releases. Make the repository Public and try again."],
 });

@@ -580,8 +580,7 @@
       const strokeIn = ui().color({ value: s.stroke, onInput: (v) => applyColor('stroke', v, true), onChange: () => OE.commit('color') });
       const sync = () => { fillIn.set(s.fill); strokeIn.set(s.stroke); };
       const pick = (k) => {
-        PV.state.pick = { cb: (c) => { applyColor(k, c); sync(); PV.viewer.canvas.style.cursor = ''; } };
-        PV.ui.toast(t('pick_hint'));
+        PV.ui.startPick(null, (c) => { applyColor(k, c); sync(); });
       };
       body.appendChild(ui().section(t('colors'),
         h('div', { class: 'colorrow' }, h('span', { class: 'flabel' }, t('fill')), fillIn.el),
