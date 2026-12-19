@@ -592,7 +592,7 @@
     if (state.mode === 'view') {
       const tool = PV.tools.current();
       if (tool && tool.key && tool.key(e)) { e.preventDefault(); return; }
-      if (e.key === 'Enter' && state.tool === 'crop') { PV.tools.cropApply(); e.preventDefault(); return; }
+      if (e.key === 'Enter' && state.tool === 'size' && PV.tools.cropActive && PV.tools.cropActive()) { PV.tools.cropApply(); e.preventDefault(); return; }
     }
     const combo = S.combo(e);
     const action = S.actionFor(combo);
