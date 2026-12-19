@@ -130,8 +130,9 @@
         b.innerHTML = ''; b.appendChild(PV.ui.icon(onLeft === open ? 'chevl' : 'chevr', 14));
         b.title = PV.t(open ? 'collapse_panel' : 'expand_panel');
       };
-      b.addEventListener('click', () => { S.data[key] = !S.data[key]; S.save(); app.classList.toggle(cls, !!S.data[key]); place(); setTimeout(() => { place(); PV.viewer && PV.viewer.resize && PV.viewer.resize(); PV.viewer && PV.viewer.requestRender(); }, 30); });
+      b.addEventListener('click', () => { S.data[key] = !S.data[key]; S.save(); PV.bus.emit('panelchanged', key); app.classList.toggle(cls, !!S.data[key]); place(); setTimeout(() => { place(); PV.viewer && PV.viewer.resize && PV.viewer.resize(); PV.viewer && PV.viewer.requestRender(); }, 30); });
       app.classList.toggle(cls, off());
+      T.toggleFns = T.toggleFns || {}; T.toggleFns[key] = () => b.click();
       new ResizeObserver(place).observe(app); new MutationObserver(place).observe(app, { attributes: true, attributeFilter: ['class'] });
       const st = document.getElementById('stage'); if (st) new ResizeObserver(place).observe(st);
       T.placeToggles = (T.placeToggles || []); T.placeToggles.push(place);
@@ -140,6 +141,10 @@
     mk('rail-off', 'railOff', () => 'tools');
     mk('props-off', 'propsOff', () => 'props');
   };
+
+  // open / close a side panel from a button or menu: 'railOff' = the editing panel, 'propsOff' = the properties panel
+  T.togglePanel = (key) => { if (T.toggleFns && T.toggleFns[key]) T.toggleFns[key](); };
+  T.panelOpen = (key) => !PV.settings.data[key];
 
   // Redraw only the panel of the current tool (e.g. after selection changes)
   T.refreshPanel = () => { if (T.current() && T.current().refresh) T.current().refresh(); };

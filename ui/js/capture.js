@@ -35,12 +35,14 @@
     const [x, y, w, hh] = r.trim().split('|').map(Number);
     return { canvas: (await PV.api.loadCanvas(p)).canvas, rect: { x, y, w, h: hh } };
   }
+  // only this program's own window is left out (by process); an Explorer window of a folder called IMGGlass is a normal window
+  const isSelf = (w) => /imgglass/i.test(w.proc) || (!/^explorer$/i.test(w.proc) && /^IMGGlass( [\d.]+)?$/i.test(w.title));
   async function listWindows() {
     const r = await ps(['windows']);
     return r.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
       const p = l.split('|');
       return { hwnd: p[0], title: p[1] === '@@DESKTOP@@' ? t('windows_desktop') : p[1], w: +p[4], h: +p[5], proc: p[6] || '', desktop: p[0] === 'desktop' };
-    }).filter((w) => w.title && !w.desktop && !/IMGGlass/i.test(w.title)); // the bare desktop has its own capture option
+    }).filter((w) => w.title && !w.desktop && !isSelf(w)); // the bare desktop has its own capture option
   }
 
   function pickWindow(list) {

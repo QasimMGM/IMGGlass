@@ -143,13 +143,32 @@
         let pic;
         if (it.path) pic = U.pathImg(it.path, { class: 'lthumb', loading: 'lazy' });
         else if (it.canvas) { pic = U.resizeCanvas(it.canvas, 56, Math.max(1, Math.round((56 * it.canvas.height) / it.canvas.width))); pic.className = 'lthumb'; }
-        const row = h('div', { class: 'limg' + (api.sel === it ? ' sel' : ''), draggable: 'true', onclick: () => { api.sel = it; listEl.querySelectorAll('.limg').forEach((r) => r.classList.remove('sel')); row.classList.add('sel'); onSelect && onSelect(it); } },
+        const row = h('div', { class: 'limg' + (api.sel === it ? ' sel' : ''), onclick: () => { api.sel = it; listEl.querySelectorAll('.limg').forEach((r) => r.classList.remove('sel')); row.classList.add('sel'); onSelect && onSelect(it); } },
           h('span', { class: 'drag' }, '⋮⋮'), pic, h('span', { class: 'lname', title: it.path || it.name }, it.name || U.basename(it.path)),
           ui().btn({ icon: 'moveup', cls: 'icononly', onClick: () => move(i, -1) }), ui().btn({ icon: 'movedown', cls: 'icononly', onClick: () => move(i, 1) }),
           ui().btn({ icon: 'close', cls: 'icononly', onClick: () => { items.splice(i, 1); render(); onChange && onChange(); } }));
-        row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(i)); });
-        row.addEventListener('dragover', (e) => e.preventDefault());
-        row.addEventListener('drop', (e) => { e.preventDefault(); const from = +e.dataTransfer.getData('text/plain'); if (Number.isNaN(from) || from === i) return; const [m] = items.splice(from, 1); items.splice(i, 0, m); render(); onChange && onChange(); });
+        // re-order with the grip: pointer based (the web view's own drag and drop is taken over by file dropping)
+        const grip = row.querySelector('.drag');
+        grip.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault(); e.stopPropagation();
+          grip.setPointerCapture(e.pointerId);
+          row.classList.add('dragging');
+          const rows = [...listEl.querySelectorAll('.limg')];
+          let to = i;
+          const mark = (y) => {
+            to = y < rows[0].getBoundingClientRect().top ? 0 : rows.length - 1;
+            for (let k = 0; k < rows.length; k++) { const r = rows[k].getBoundingClientRect(); if (y >= r.top && y < r.bottom) { to = k; break; } }
+            rows.forEach((r, k) => { r.classList.toggle('dropbefore', k === to && to < i); r.classList.toggle('dropafter', k === to && to > i); });
+          };
+          const move2 = (ev) => mark(ev.clientY);
+          const up = () => {
+            grip.removeEventListener('pointermove', move2); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+            rows.forEach((r) => r.classList.remove('dragging', 'dropbefore', 'dropafter'));
+            if (to !== i) { const [m] = items.splice(i, 1); items.splice(to, 0, m); render(); onChange && onChange(); }
+          };
+          grip.addEventListener('pointermove', move2); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+        });
         listEl.appendChild(row);
       });
     }

@@ -206,7 +206,7 @@
   // background colour behind the picture in the view area (to make white or black picture backgrounds stand out)
   A.applyViewBg = () => {
     const v = PV.settings.data.viewBg;
-    const col = { white: '#ffffff', black: '#000000', gray: '#7b7e84' }[v];
+    const col = { white: '#ffffff', black: '#000000', gray: '#7b7e84' }[v] || '#7b7e84';
     if (col) document.documentElement.style.setProperty('--viewbg', col); else document.documentElement.style.removeProperty('--viewbg');
   };
 
@@ -442,7 +442,8 @@
         bb('fit', 'fit_window', () => d && V.fitToWindow()), bb('actual', 'actual_size', () => d && V.actualSize()),
         bb('fullscreen', 'fullscreen', () => A.toggleFullscreen(true)), bb('play', 'slideshow', () => A.startSlideshow()), h('div', { class: 'barsep' }),
         bb('rotr', 'rotate_right', () => d && PV.edit.rotate90(d, true)), bb('rotl', 'rotate_left', () => d && PV.edit.rotate90(d, false)),
-        bb('fliph', 'flip_h', () => d && PV.edit.flip(d, true)), bb('flipv', 'flip_v', () => d && PV.edit.flip(d, false)), h('div', { class: 'barsep' }),
+        bb('fliph', 'flip_h', () => d && PV.edit.flip(d, true)), bb('flipv', 'flip_v', () => d && PV.edit.flip(d, false)),
+        bb('brush', 'edit_panel', () => PV.tools.togglePanel('railOff'), { on: PV.tools.panelOpen('railOff') }), h('div', { class: 'barsep' }),
         bb('heart', 'favorite', () => A.toggleFavoriteImage(), { on: !!(d && d.path && S.favImages.has(d.path)), id: 'favbtn' }));
       bar.appendChild(g);
     } else {
@@ -455,7 +456,7 @@
         bb('list', 'view_list', () => { S.set('viewMode', 'list'); renderBar(); B.render(); }, { on: mode === 'list' }),
         bb('details', 'view_details', () => { S.set('viewMode', 'details'); renderBar(); B.render(); }, { on: mode === 'details' }),
         h('div', { class: 'barsep' }),
-        bb('plus', 'new_folder', () => B.newFolder()), bb('copy', 'copy', () => B.copy(false)), bb('cut', 'cut', () => B.copy(true)), bb('paste', 'paste', () => B.paste()), bb('trash', 'delete', () => B.remove()),
+        bb('plus', 'new_folder', () => B.newFolder()), bb('copy', 'copy', () => B.copy(false)), bb('cut', 'cut', () => B.copy(true)), bb('paste', 'paste', () => B.paste()), bb('pencil', 'rename', () => B.rename()), bb('trash', 'delete', () => B.remove()), bb('info', 'tool_props', () => PV.tools.togglePanel('propsOff'), { on: PV.tools.panelOpen('propsOff') }),
         h('div', { class: 'barsep' }),
         bb('filter', 'filter', () => { B.toggleFilter(); renderBar(); }, { on: B.filterOpen }),
         bb('refresh', 'refresh', () => B.refresh())));
@@ -464,6 +465,22 @@
   }
   A.renderBar = renderBar;
   PV.bus.on('browsechanged', () => { if (PV.state.mode === 'browse') renderBar(); });
+  PV.bus.on('panelchanged', () => { if (PV.state.mode !== 'panel') renderBar(); });
+
+  // right-click menu of the view mode: the same tools as the bottom bar (only while no editing tool is open, tools use the right button themselves)
+  function viewMenu(ev) {
+    const d = state.cur, V = PV.viewer;
+    if (state.mode !== 'view' || !d || state.tool) return;
+    const fav = !!(d.path && S.favImages.has(d.path));
+    PV.ui.popupMenu(ev, [
+      [t('zoom_in'), () => V.zoomBy(1.25), 'zoomin'], [t('zoom_out'), () => V.zoomBy(0.8), 'zoomout'], [t('fit_window'), () => V.fitToWindow(), 'fit'], [t('actual_size'), () => V.actualSize(), 'actual'], '-',
+      [t('fullscreen'), () => A.toggleFullscreen(true), 'fullscreen'], [t('slideshow'), () => A.startSlideshow(), 'play'], '-',
+      [t('rotate_right'), () => PV.edit.rotate90(d, true), 'rotr'], [t('rotate_left'), () => PV.edit.rotate90(d, false), 'rotl'], [t('flip_h'), () => PV.edit.flip(d, true), 'fliph'], [t('flip_v'), () => PV.edit.flip(d, false), 'flipv'], '-',
+      [t('edit_panel'), () => PV.tools.togglePanel('railOff'), 'brush', { on: PV.tools.panelOpen('railOff') }], [t('tool_props'), () => PV.tools.togglePanel('propsOff'), 'info', { on: PV.tools.panelOpen('propsOff') }],
+      [t('favorite'), () => A.toggleFavoriteImage(), 'heart', { on: fav }],
+    ]);
+  }
+  document.addEventListener('contextmenu', (e) => { if (e.target && e.target.id === 'cv') viewMenu(e); });
 
   // ======================= top-bar actions (import / export / print / settings / help) =======================
   async function menuAction(id) {
@@ -582,6 +599,10 @@
 
   function onKey(e) {
     if (document.querySelector('.overlay, .regionov')) { if (e.key === 'Escape') { const ov = document.querySelector('.overlay'); } return; }
+    if (e.key === 'Escape' && state.mode === 'view' && state.tool === 'size' && PV.tools.cropActive && PV.tools.cropActive()) {
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      PV.tools.cropOff(); e.preventDefault(); return;
+    }
     const tag = e.target && e.target.tagName;
     const typing = /INPUT|TEXTAREA|SELECT/.test(tag) && !(tag === 'INPUT' && ['range', 'checkbox', 'color', 'button'].includes(e.target.type));
     if (typing) return;

@@ -297,7 +297,7 @@
     buttons: [{ v: true, l: yes || t('yes'), primary: true }, { v: false, l: no || t('cancel') }],
   });
 
-  UI.prompt = (title, value) =>
+  UI.prompt = (title, value, selLen) =>
     new Promise((resolve) => {
       const inp = h('input', { type: 'text', class: 'textin', value: value || '' });
       const overlay = h('div', { class: 'overlay' },
@@ -312,8 +312,26 @@
         if (e.key === 'Escape') { overlay.remove(); resolve(null); }
       });
       document.body.appendChild(overlay);
-      inp.focus(); inp.select();
+      inp.focus();
+      if (selLen > 0) inp.setSelectionRange(0, selLen); else inp.select();
     });
+
+  // pop-up (right-click) menu: items = [label, fn, icon, {on, disabled}] or '-' for a separator
+  UI.popupMenu = (ev, items) => {
+    ev.preventDefault();
+    document.querySelectorAll('.ctxmenu').forEach((m) => m.remove());
+    const m = h('div', { class: 'ctxmenu' }, items.map((it) => (it === '-' ? h('div', { class: 'ctxsep' }) :
+      h('button', { type: 'button', class: 'ctxitem' + (it[3] && it[3].on ? ' on' : ''), disabled: !!(it[3] && it[3].disabled), onclick: () => { close(); it[1](); } }, UI.icon(it[2], 16), h('span', null, it[0])))));
+    document.body.appendChild(m);
+    const w = m.offsetWidth, hh = m.offsetHeight;
+    m.style.left = Math.max(2, Math.min(ev.clientX, window.innerWidth - w - 4)) + 'px';
+    m.style.top = Math.max(2, Math.min(ev.clientY, window.innerHeight - hh - 4)) + 'px';
+    // close on a click outside the menu (a click on an item must still reach the item)
+    const out = (e2) => { if (!m.contains(e2.target)) close(); };
+    const esc = (e2) => { if (e2.key === 'Escape') close(); };
+    function close() { m.remove(); window.removeEventListener('pointerdown', out, true); window.removeEventListener('keydown', esc, true); }
+    setTimeout(() => { window.addEventListener('pointerdown', out, true); window.addEventListener('keydown', esc, true); }, 0);
+  };
 
   PV.ui = UI;
 

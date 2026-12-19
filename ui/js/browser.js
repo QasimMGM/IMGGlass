@@ -147,42 +147,67 @@
     if (!ok) return;
     try { await PV.api.deletePaths(p); await B.refresh(); } catch (e) { PV.ui.message(String(e)); }
   };
+  // next free "New folder", "New folder (2)", "New folder (3)" ... name in the current folder
+  const freeName = (base) => {
+    const names = new Set(B.entries.map((e) => e.name.toLowerCase()));
+    if (!names.has(base.toLowerCase())) return base;
+    for (let i = 2; i < 10000; i++) { const n = base + ' (' + i + ')'; if (!names.has(n.toLowerCase())) return n; }
+    return base;
+  };
   B.newFolder = async () => {
     if (!B.path) return;
-    const name = await ui().prompt(t('new_folder_name'), t('new_folder'));
+    const name = await ui().prompt(t('new_folder_name'), freeName(t('new_folder_name')));
     if (!name) return;
     try { await PV.api.createDir(U.join(B.path, name)); await B.refresh(); } catch (e) { PV.ui.message(String(e)); }
   };
+  // like Windows: the name (without the extension) is pre-selected; several files get the new name with a running number
   B.rename = async () => {
     const p = B.selectedPaths();
-    if (p.length !== 1) return;
-    const name = await ui().prompt(t('rename'), U.basename(p[0]));
-    if (!name || name === U.basename(p[0])) return;
-    try { await PV.api.renamePath(p[0], U.join(U.dirname(p[0]), name)); await B.refresh(); } catch (e) { PV.ui.message(String(e)); }
+    if (!p.length) return;
+    const splitExt = (n) => { const i = n.lastIndexOf('.'); return i > 0 ? [n.slice(0, i), n.slice(i)] : [n, '']; };
+    const first = U.basename(p[0]);
+    if (p.length === 1) {
+      const isDir = B.entries.some((e) => e.path === p[0] && e.is_dir);
+      const name = await ui().prompt(t('rename'), first, isDir ? 0 : splitExt(first)[0].length);
+      if (!name || name === first) return;
+      try { await PV.api.renamePath(p[0], U.join(U.dirname(p[0]), name)); await B.refresh(); } catch (e) { PV.ui.message(String(e)); }
+      return;
+    }
+    const base = await ui().prompt(t('rename') + ' (' + p.length + ')', splitExt(first)[0], splitExt(first)[0].length);
+    if (!base) return;
+    try {
+      // two passes through temporary names, so numbers that collide with the old names of other selected files still work
+      const tmp = [];
+      for (let i = 0; i < p.length; i++) {
+        const tp = U.join(U.dirname(p[i]), '.__imgglass_tmp_' + i + '_' + Date.now());
+        await PV.api.renamePath(p[i], tp); tmp.push(tp);
+      }
+      for (let i = 0; i < p.length; i++) {
+        const ext = splitExt(U.basename(p[i]))[1];
+        await PV.api.renamePath(tmp[i], U.join(U.dirname(p[i]), base + ' (' + (i + 1) + ')' + ext));
+      }
+    } catch (e) { PV.ui.message(String(e)); }
+    await B.refresh();
   };
 
   // ---------- context menu ----------
   function contextMenu(ev, e) {
-    ev.preventDefault();
     if (e && !B.sel.has(e.path)) { B.sel.clear(); B.sel.add(e.path); B.anchor = e.path; B.updateSelectionUI(); }
-    document.querySelectorAll('.ctxmenu').forEach((m) => m.remove());
+    const mode = PV.settings.data.viewMode;
+    const setMode = (m) => () => { PV.settings.set('viewMode', m); PV.app.renderBar(); B.render(); };
     const items = [];
     if (e) items.push([t('open'), () => B.open(e), 'folder']);
     if (B.selectedImages().length) items.push([t('batch_export'), () => PV.app.openBatchFromBrowser(), 'layers']);
     if (B.selectedImages().length > 1) items.push([t('merge_images'), () => PV.app.openMergeFromBrowser(), 'merge']);
-    items.push('-');
-    items.push([t('copy'), () => B.copy(false), 'copy'], [t('cut'), () => B.copy(true), 'cut'], [t('paste'), () => B.paste(), 'paste']);
-    if (e) items.push([t('rename'), () => B.rename(), 'pencil'], [t('delete'), () => B.remove(), 'trash']);
-    items.push('-', [t('new_folder'), () => B.newFolder(), 'plus'], [t('refresh'), () => B.refresh(), 'refresh']);
+    if (items.length) items.push('-');
+    items.push([t('back'), () => B.back(), 'back', { disabled: !B.canBack() }], [t('forward'), () => B.forward(), 'forward', { disabled: !B.canForward() }], [t('up'), () => B.up(), 'up', { disabled: !B.path }], '-',
+      [t('view_thumbs'), setMode('thumbs'), 'grid', { on: mode === 'thumbs' }], [t('view_list'), setMode('list'), 'list', { on: mode === 'list' }], [t('view_details'), setMode('details'), 'details', { on: mode === 'details' }], '-',
+      [t('new_folder'), () => B.newFolder(), 'plus', { disabled: !B.path }], [t('copy'), () => B.copy(false), 'copy'], [t('cut'), () => B.copy(true), 'cut'], [t('paste'), () => B.paste(), 'paste'],
+      [t('rename'), () => B.rename(), 'pencil', { disabled: !B.selectedPaths().length }], [t('delete'), () => B.remove(), 'trash', { disabled: !B.selectedPaths().length }],
+      [t('tool_props'), () => PV.tools.togglePanel('propsOff'), 'info', { on: PV.tools.panelOpen('propsOff') }], '-',
+      [t('filter'), () => { B.toggleFilter(); PV.app.renderBar(); }, 'filter', { on: B.filterOpen }], [t('refresh'), () => B.refresh(), 'refresh']);
     if (B.path) items.push([t('add_to_favorites'), () => PV.app.addFavoriteFolder(e && e.is_dir ? e.path : B.path), 'star']);
-    const m = h('div', { class: 'ctxmenu' }, items.map((it) => (it === '-' ? h('div', { class: 'ctxsep' }) :
-      h('button', { type: 'button', class: 'ctxitem', onclick: () => { m.remove(); it[1](); } }, ui().icon(it[2], 16), h('span', null, it[0])))));
-    document.body.appendChild(m);
-    const w = m.offsetWidth, hh = m.offsetHeight;
-    m.style.left = Math.min(ev.clientX, window.innerWidth - w - 4) + 'px';
-    m.style.top = Math.min(ev.clientY, window.innerHeight - hh - 4) + 'px';
-    const close = () => { m.remove(); window.removeEventListener('pointerdown', close, true); };
-    setTimeout(() => window.addEventListener('pointerdown', close, true), 0);
+    ui().popupMenu(ev, items);
   }
 
   // ---------- rendering ----------

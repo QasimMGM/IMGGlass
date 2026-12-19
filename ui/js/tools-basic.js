@@ -99,7 +99,7 @@
 
   // ----- state of the Size tool (kept while the panel is re-drawn) -----
   const sz = {
-    unit: null, dpi: 300, link: true, clink: false, qual: 'smooth',
+    unit: null, dpi: 300, link: true, clink: true, qual: 'smooth',
     w: 0, h: 0, aspect: 'free',                  // pending image size (px)
     pad: { t: 0, b: 0, l: 0, r: 0 }, cbg: '#ffffff', // pending canvas growth (px) per side
     m: [1, 0, 0, 1], angle: 0, rfill: 'transparent',   // pending rotate / flip (matrix) + free angle
@@ -199,6 +199,7 @@
   }
   // Enter / double-click on the picture apply the crop while the Crop section is the active one
   T.cropActive = () => sz.active === 'canvas';
+  T.cropOff = () => { cropDrag = null; if (sz.active === 'canvas') { sz.active = null; PV.viewer.canvas.style.cursor = ''; PV.viewer.requestRender(); } };
   T.cropApply = () => {
     const d = doc();
     if (!d || sz.active !== 'canvas') return;
@@ -288,13 +289,15 @@
           mark('canvas');
         });
       });
-      // typed width / height resize the frame around its own centre; with a fixed aspect (or the link button) the other side follows
+      // typed width -> grows / shrinks left and right equally; typed height -> top and bottom equally;
+      // with a fixed aspect or the keep-ratio button the other side follows, so all four directions change together
       const resizeFrame = (wTot, hTot, byW) => {
-        const r = rectOf(d), a = aspectValue(d), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+        const r = rectOf(d), a = aspectValue(d), ratio = a || (sz.clink ? r.w / r.h : 0);
         let w = wTot || r.w, hh = hTot || r.h;
-        const ratio = a || (sz.clink ? r.w / r.h : 0);
         if (ratio) { if (byW) hh = Math.max(1, Math.round(w / ratio)); else w = Math.max(1, Math.round(hh * ratio)); }
-        setRect(d, { x: cx - w / 2, y: cy - hh / 2, w, h: hh });
+        const aw = w - d.w, ah = hh - d.h;
+        if (wTot || ratio) { sz.pad.l = Math.floor(aw / 2); sz.pad.r = aw - sz.pad.l; }
+        if (hTot || ratio) { sz.pad.t = Math.floor(ah / 2); sz.pad.b = ah - sz.pad.t; }
         showCanvas(); mark('canvas');
       };
       cwIn.inp.addEventListener('input', () => {
@@ -385,6 +388,8 @@
         rbg.el,
         bar('rotate')));
       body.appendChild(h('div', { class: 'hint' }, t('pending_hint')));
+      // touching any other section switches the crop frame off
+      [...body.querySelectorAll('.psec')].forEach((sec) => { if (sec !== cropSec) sec.addEventListener('pointerdown', () => { if (sz.active === 'canvas') { sz.active = null; PV.viewer.requestRender(); } }); });
     },
     pointerDown(pt) {
       const d = doc();

@@ -5,7 +5,7 @@
 
   const DEFAULT_SHORTCUTS = {
     open: 'Ctrl+O', save: 'Ctrl+S', saveAs: 'Ctrl+Shift+S', undo: 'Ctrl+Z', redo: 'Ctrl+Y',
-    zoomIn: '+', zoomOut: '-', fit: 'F', actual: '1', fullscreen: 'F11', slideshow: 'F5',
+    zoomIn: '+', zoomOut: '-', fit: '0', actual: '1', fullscreen: 'F', slideshow: 'F5',
     rotateLeft: 'L', rotateRight: 'R', flipH: 'H', flipV: 'V', favorite: 'Ctrl+B',
     next: 'ArrowRight', prev: 'ArrowLeft', toggleBrowse: 'Enter', del: 'Delete', selectAll: 'Ctrl+A', deselect: 'Ctrl+D', invertSelection: 'Ctrl+I',
     // mouse shortcuts (modifier + mouse action)
@@ -15,8 +15,8 @@
 
   const defaults = () => ({
     lang: 'ar', theme: 'dark', startLocation: 'pc', lastPath: '', viewMode: 'thumbs', thumbSize: 150,
-    viewBg: 'default', autoUpdate: true, winW: 0, winH: 0, capDelay: 0, capHide: true, showLabels: true, labelsMenu: true, labelsRail: true, labelsViewBar: true, labelsBrowseBar: true,
-    units: 'px', slideSeconds: 3, undoLimit: 50, shortcutsVer: 2,
+    viewBg: 'gray', railOff: true, propsOff: true, autoUpdate: true, winW: 0, winH: 0, capDelay: 0, capHide: true, showLabels: true, labelsMenu: true, labelsRail: true, labelsViewBar: true, labelsBrowseBar: true,
+    units: 'px', slideSeconds: 3, undoLimit: 50, shortcutsVer: 3,
     exportDirs: { single: '', batch: '', merge: '', capture: '' },
     favFolders: [], shortcuts: Object.assign({}, DEFAULT_SHORTCUTS),
   });
@@ -33,6 +33,13 @@
         // older saved versions: take the old single "show names" switch for the four new ones, and refresh changed shortcut defaults
         if (raw.labelsMenu === undefined && raw.showLabels !== undefined) S.data.labelsMenu = S.data.labelsRail = S.data.labelsViewBar = S.data.labelsBrowseBar = !!raw.showLabels;
         if ((raw.shortcutsVer || 1) < 2) { S.data.shortcuts = Object.assign({}, DEFAULT_SHORTCUTS); S.data.shortcutsVer = 2; }
+        if ((raw.shortcutsVer || 1) < 3) {
+          // new defaults: Fit window = 0, Full screen = F (only when the user had not changed them)
+          if (S.data.shortcuts.fit === 'F') S.data.shortcuts.fit = '0';
+          if (S.data.shortcuts.fullscreen === 'F11') S.data.shortcuts.fullscreen = 'F';
+          S.data.shortcutsVer = 3;
+        }
+        if (!['white', 'black', 'gray'].includes(S.data.viewBg)) S.data.viewBg = 'gray';
       } catch (e) { S.data = defaults(); }
       return S.data;
     },

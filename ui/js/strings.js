@@ -833,7 +833,7 @@ PV.i18n.add({
   "help_formats_t": ["الصيغ المدعومة", "Supported formats"],
   "view_bg": ["لون لوحة العرض", "Viewer background"],
   "view_bg_default": ["افتراضي", "Default"],
-  "view_bg_gray": ["رمادي هادئ", "Calm grey"],
+  "view_bg_gray": ["رمادي", "Grey"],
   "auto_update": ["التحقق تلقائياً من التحديثات عند تشغيل البرنامج", "Check for updates automatically when the program starts"],
   "update_available": ["يتوفر إصدار جديد من IMGGlass ({0}). هل تريد فتح صفحة التنزيل؟", "A new version of IMGGlass is available ({0}). Open the download page?"],
   "update_available_install": ["يتوفر إصدار جديد من IMGGlass ({0}). هل تريد تنزيله وتثبيته الآن؟", "A new version of IMGGlass ({0}) is available. Download and install it now?"],
@@ -863,4 +863,5 @@ PV.i18n.add({
   "bg_opaque_hint": ["هذه الصيغة لا تدعم الشفافية، لذلك تُملأ المناطق الشفافة بهذا اللون دائماً.", "This format has no transparency, so transparent areas are always filled with this colour."],
   "frame_width": ["سماكة الإطار", "Frame width"],
   "from_edges": ["من الأطراف", "From edges"],
+  "edit_panel": ["تحرير", "Edit"],
 });
