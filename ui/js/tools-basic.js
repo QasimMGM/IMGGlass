@@ -195,10 +195,13 @@
       const chIn = ui().num({ label: t('height'), value: 0, step: 'any' });
       const sideIn = {};
       const sideDef = [['t', 'arrowup', 'pad_top', d.h], ['b', 'arrowdown', 'pad_bottom', d.h], ['l', 'arrowleft', 'pad_left', d.w], ['r', 'arrowright', 'pad_right', d.w]];
+      // the box being typed in is never rewritten while it has the cursor (it is tidied when you leave it);
+      // otherwise typing 200 in "%" would be changed to e.g. 2.06 after the first digit
+      const put = (box, v) => { if (document.activeElement !== box.inp) box.set(v); };
       const showCanvas = () => {
-        cwIn.set(fmt(toUnit(d.w + sz.pad.l + sz.pad.r, sz.unit, sz.dpi, d.w), sz.unit));
-        chIn.set(fmt(toUnit(d.h + sz.pad.t + sz.pad.b, sz.unit, sz.dpi, d.h), sz.unit));
-        sideDef.forEach(([k, , , ref]) => sideIn[k].set(fmt(toUnit(sz.pad[k], sz.unit, sz.dpi, ref), sz.unit)));
+        put(cwIn, fmt(toUnit(d.w + sz.pad.l + sz.pad.r, sz.unit, sz.dpi, d.w), sz.unit));
+        put(chIn, fmt(toUnit(d.h + sz.pad.t + sz.pad.b, sz.unit, sz.dpi, d.h), sz.unit));
+        sideDef.forEach(([k, , , ref]) => put(sideIn[k], fmt(toUnit(sz.pad[k], sz.unit, sz.dpi, ref), sz.unit)));
       };
       refreshers.push(showCanvas);
       sideDef.forEach(([k, , , ref]) => {
@@ -206,8 +209,8 @@
         sideIn[k].inp.addEventListener('input', () => {
           const v = Number(sideIn[k].inp.value); if (!Number.isFinite(v)) return;
           sz.pad[k] = Math.max(-(ref - 1), Math.round(fromUnit(v, sz.unit, sz.dpi, ref)));
-          cwIn.set(fmt(toUnit(d.w + sz.pad.l + sz.pad.r, sz.unit, sz.dpi, d.w), sz.unit));
-          chIn.set(fmt(toUnit(d.h + sz.pad.t + sz.pad.b, sz.unit, sz.dpi, d.h), sz.unit));
+          put(cwIn, fmt(toUnit(d.w + sz.pad.l + sz.pad.r, sz.unit, sz.dpi, d.w), sz.unit));
+          put(chIn, fmt(toUnit(d.h + sz.pad.t + sz.pad.b, sz.unit, sz.dpi, d.h), sz.unit));
           mark('canvas');
         });
       });
@@ -229,6 +232,7 @@
         showCanvas();
         mark('canvas');
       });
+      [cwIn, chIn].concat(Object.values(sideIn)).forEach((b) => b.inp.addEventListener('change', () => showCanvas()));
       showCanvas();
       const clinkBtn = ui().btn({ icon: 'link', title: t('keep_ratio'), cls: 'icononly mini' + (sz.clink ? ' on' : ''), onClick: () => { sz.clink = !sz.clink; clinkBtn.classList.toggle('on', sz.clink); } });
       const cbg = fillRow(sz, 'cbg', () => rerender());
@@ -257,18 +261,20 @@
       const ib = (icon, title, fn) => ui().btn({ icon, title, onClick: fn, cls: 'icononly' });
       const flipBtns = {};
       const markFlips = () => { flipBtns.h.classList.toggle('on', sz.m[0] === -1 || sz.m[1] === -1 || sz.m[2] === -1 || (sz.m[1] === 1 && sz.m[2] === 1)); flipBtns.v.classList.toggle('on', false); };
-      const ang = ui().num({ label: t('angle'), value: sz.angle, min: -360, max: 360, step: 0.1, onChange: (v) => { sz.angle = v || 0; mark('rotate'); } });
+      const ang = ui().slider({ label: t('angle'), value: sz.angle, min: -180, max: 180, step: 0.1, unit: '°', hardMax: 360, onInput: (v) => { sz.angle = v || 0; mark('rotate'); } });
       const rbg = fillRow(sz, 'rfill', () => mark('rotate'));
       const stBtn = ui().btn({
-        icon: 'line', label: t('straighten'), title: t('straighten_hint'),
+        icon: 'line', title: t('straighten') + ' — ' + t('straighten_hint'), cls: 'icononly mini' + (sz.mode === 'straighten' ? ' on' : ''),
         onClick: () => { sz.mode = sz.mode === 'straighten' ? null : 'straighten'; stBtn.classList.toggle('on', sz.mode === 'straighten'); if (sz.mode) PV.ui.toast(t('straighten_hint')); },
       });
+      ang.el.querySelector('.srow').appendChild(stBtn); // the small straighten button sits at the end of the angle line
       const op = (m) => () => { sz.m = mulM(m, sz.m); mark('rotate'); };
       flipBtns.h = ib('fliph', t('flip_h'), op([-1, 0, 0, 1]));
       flipBtns.v = ib('flipv', t('flip_v'), op([1, 0, 0, -1]));
       body.appendChild(ui().section(t('rotate_flip'),
         h('div', { class: 'btnrow' }, ib('rotl', t('rotate_left'), op([0, -1, 1, 0])), ib('rotr', t('rotate_right'), op([0, 1, -1, 0])), flipBtns.h, flipBtns.v),
-        h('div', { class: 'rot3' }, ang.el, stBtn, rbg.el),
+        ang.el,
+        rbg.el,
         bar('rotate')));
       body.appendChild(h('div', { class: 'hint' }, t('pending_hint')));
     },
@@ -423,7 +429,7 @@
       crop.inputs = { w: nw, h: nh };
       syncInputs();
       const ext = ui().check({ label: t('crop_extend'), value: crop.extend, onChange: (v) => { crop.extend = v; } });
-      const bg = fillRow(crop, 'bg', () => {});
+      const bg = fillRow(crop, 'bg', () => PV.viewer.requestRender());
       body.appendChild(ui().section(t('crop_area'), asp.el, h('div', { class: 'cropsize' }, nw.el, nh.el, h('div', { class: 'refwrap' }, h('div', { class: 'refcap' }, t('crop_ref')), refGrid)), ext.el, bg.el,
         h('div', { class: 'applyrow' },
           ui().btn({ label: t('crop'), icon: 'crop', cls: 'primary', onClick: () => doCrop() }),
@@ -515,6 +521,15 @@
       const { w: vw, h: vh } = PV.viewer.size();
       const X0 = -d.px / z - 10, Y0 = -d.py / z - 10, X1 = (vw - d.px) / z + 10, Y1 = (vh - d.py) / z + 10;
       ctx.save();
+      // the part of the crop frame that lies outside the picture shows the background colour that will fill it
+      if (crop.extend && (r.x < 0 || r.y < 0 || r.x + r.w > d.w || r.y + r.h > d.h)) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+        ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.rect(0, 0, d.w, d.h);
+        ctx.fillStyle = crop.bg === 'transparent' ? 'rgba(128,128,128,0.35)' : T.fillVal(crop.bg);
+        ctx.fill('evenodd');
+        ctx.restore();
+      }
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       ctx.beginPath(); ctx.rect(X0, Y0, X1 - X0, Y1 - Y0); ctx.rect(r.x, r.y, r.w, r.h);
       ctx.fill('evenodd');
