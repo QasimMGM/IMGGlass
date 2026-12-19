@@ -862,4 +862,5 @@ PV.i18n.add({
   "bg_fill_color": ["لون الخلفية (بدل الشفافية)", "Background colour (instead of transparency)"],
   "bg_opaque_hint": ["هذه الصيغة لا تدعم الشفافية، لذلك تُملأ المناطق الشفافة بهذا اللون دائماً.", "This format has no transparency, so transparent areas are always filled with this colour."],
   "frame_width": ["سماكة الإطار", "Frame width"],
+  "from_edges": ["من الأطراف", "From edges"],
 });

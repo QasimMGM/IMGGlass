@@ -36,8 +36,10 @@
       } else if (f === 'png') {
         box.appendChild(h('div', { class: 'hint' }, t('png_hint')));
         const tol = ui().slider({ label: t('tolerance'), min: 0, max: 60, value: o.pngTol, unit: '%', onInput: (v) => { o.pngTol = v; changed(); } }).el;
-        tol.style.display = o.pngRemove ? '' : 'none';
-        box.appendChild(ui().colorRow({ label: t('png_remove_color'), checked: o.pngRemove, value: o.pngColor, onToggle: (v) => { o.pngRemove = v; tol.style.display = v ? '' : 'none'; changed(); }, onInput: (v) => { o.pngColor = v; changed(); } }).el);
+        const edge = ui().check({ label: t('from_edges'), value: !!o.pngEdge, onChange: (v) => { o.pngEdge = v; changed(); } }).el;
+        tol.style.display = edge.style.display = o.pngRemove ? '' : 'none';
+        box.appendChild(ui().colorRow({ label: t('png_remove_color'), checked: o.pngRemove, value: o.pngColor, onToggle: (v) => { o.pngRemove = v; tol.style.display = edge.style.display = v ? '' : 'none'; changed(); }, onInput: (v) => { o.pngColor = v; changed(); } }).el);
+        box.appendChild(edge);
         box.appendChild(tol);
       } else if (f === 'bmp') box.appendChild(ui().select({ label: t('bit_depth'), value: o.bmpBits, options: [{ v: 24, l: '24 bit' }, { v: 32, l: '32 bit (' + t('with_alpha') + ')' }], onChange: (v) => { o.bmpBits = +v; build(); changed(); } }).el);
       else if (f === 'gif') {

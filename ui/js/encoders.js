@@ -14,7 +14,7 @@
     { id: 'pdf', ext: 'pdf', label: 'PDF', mime: 'application/pdf' },
   ];
   // turns one colour (with a tolerance) into transparency; edges fade smoothly
-  E.colorToAlpha = (canvas, hex, tol) => {
+  E.colorToAlpha = (canvas, hex, tol, edgeOnly) => {
     const W = canvas.width, H = canvas.height;
     const out = U.makeCanvas(W, H);
     const ctx = out.getContext('2d');
@@ -24,10 +24,36 @@
     const r0 = parseInt(m[1], 16), g0 = parseInt(m[2], 16), b0 = parseInt(m[3], 16);
     const T0 = U.clamp(tol, 0, 100) * 4.42; // 0..100 % of the largest colour distance (about 442)
     const fe = Math.max(4, T0 * 0.25);
-    for (let i = 0; i < d.length; i += 4) {
-      const dist = Math.sqrt((d[i] - r0) ** 2 + (d[i + 1] - g0) ** 2 + (d[i + 2] - b0) ** 2);
-      if (dist <= T0) d[i + 3] = 0;
-      else if (dist < T0 + fe) d[i + 3] = Math.round(d[i + 3] * (dist - T0) / fe);
+    const dist = (p) => { const i = p * 4; return Math.sqrt((d[i] - r0) ** 2 + (d[i + 1] - g0) ** 2 + (d[i + 2] - b0) ** 2); };
+    if (!edgeOnly) {
+      for (let p = 0; p < W * H; p++) {
+        const dd = dist(p), i = p * 4;
+        if (dd <= T0) d[i + 3] = 0;
+        else if (dd < T0 + fe) d[i + 3] = Math.round(d[i + 3] * (dd - T0) / fe);
+      }
+    } else {
+      // only the matching colour that is connected to the outer border is removed; the same colour inside stays
+      const gone = new Uint8Array(W * H), stack = new Int32Array(W * H);
+      let sp = 0;
+      const seed = (p) => { if (!gone[p] && (d[p * 4 + 3] < 8 || dist(p) <= T0)) { gone[p] = 1; stack[sp++] = p; } };
+      for (let x = 0; x < W; x++) { seed(x); seed((H - 1) * W + x); }
+      for (let y = 0; y < H; y++) { seed(y * W); seed(y * W + W - 1); }
+      while (sp) {
+        const p = stack[--sp], x = p % W, y = (p / W) | 0;
+        if (x > 0) seed(p - 1);
+        if (x < W - 1) seed(p + 1);
+        if (y > 0) seed(p - W);
+        if (y < H - 1) seed(p + W);
+      }
+      for (let p = 0; p < W * H; p++) {
+        const i = p * 4;
+        if (gone[p]) { d[i + 3] = 0; continue; }
+        const dd = dist(p);
+        if (dd < T0 + fe) {
+          const x = p % W, y = (p / W) | 0;
+          if ((x > 0 && gone[p - 1]) || (x < W - 1 && gone[p + 1]) || (y > 0 && gone[p - W]) || (y < H - 1 && gone[p + W])) d[i + 3] = Math.round(d[i + 3] * Math.max(0, dd - T0) / fe);
+        }
+      }
     }
     ctx.putImageData(img, 0, 0);
     return out;
@@ -37,7 +63,7 @@
   E.format = (id) => E.FORMATS.find((f) => f.id === id) || E.FORMATS[0];
 
   E.defaults = () => ({
-    quality: 90, pngRemove: false, pngColor: '#ffffff', pngTol: 12, tiffCompression: 'deflate', avifQuality: 60, bg: '#ffffff', bgOn: false, bmpBits: 24, gifColors: 256, webpQuality: 90,
+    quality: 90, pngRemove: false, pngColor: '#ffffff', pngTol: 12, pngEdge: false, tiffCompression: 'deflate', avifQuality: 60, bg: '#ffffff', bgOn: false, bmpBits: 24, gifColors: 256, webpQuality: 90,
     icoSizes: [256, 128, 64, 48, 32, 16], pdfPage: 'fit', pdfW: 210, pdfH: 297, pdfOrient: 'auto', pdfMargin: 10,
   });
 
@@ -296,7 +322,7 @@
   // forPreview: also fill for formats that always need a background (their encoders do it themselves)
   E.prepare = (canvas, fmtId, o, forPreview) => {
     let c = canvas;
-    if (fmtId === 'png' && o.pngRemove) c = E.colorToAlpha(c, o.pngColor, o.pngTol);
+    if (fmtId === 'png' && o.pngRemove) c = E.colorToAlpha(c, o.pngColor, o.pngTol, o.pngEdge);
     if (o.bgOn || (forPreview && E.opaque(fmtId, o))) c = U.flattenOn(c, o.bg);
     return c;
   };
