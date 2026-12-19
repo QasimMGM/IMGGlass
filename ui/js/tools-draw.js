@@ -339,8 +339,9 @@
         al.el, h('div', { class: 'ptitle sub' }, t('direction')), dir.el,
         ui().slider({ label: t('line_height'), min: 80, max: 300, value: Math.round(txt.lh * 100), unit: '%', onInput: (v) => OE.mutate((q) => { q.lh = v / 100; }), onChange: () => OE.commit('line height') }).el,
         ui().slider({ label: t('padding'), min: 0, max: 80, value: txt.pad, onInput: (v) => OE.mutate((q) => { q.pad = v; }), onChange: () => OE.commit('padding') }).el,
-        ui().row(ui().check({ label: t('background'), value: txt.bgOn, onChange: (v) => { OE.mutate((q) => { q.bgOn = v; }); OE.commit('background'); } }).el,
-          ui().color({ value: txt.bg, onInput: (v) => OE.mutate((q) => { q.bg = v; }), onChange: () => OE.commit('background') }).el)));
+        ui().colorRow({ label: t('background'), checked: !!txt.bgOn, value: txt.bg,
+          onToggle: (v) => { OE.mutate((q) => { q.bgOn = v; }); OE.commit('background'); },
+          onInput: (v) => OE.mutate((q) => { q.bg = v; }), onChange: () => OE.commit('background') }).el));
     } else if (tbl) {
       body.appendChild(tableEditor(tbl));
       const fonts = ui().select({ label: t('font'), value: tbl.font, options: O.FONTS.map((f) => ({ v: f, l: f })), onChange: (v) => { OE.mutate((q) => { q.font = v; }); OE.commit('font'); } });
@@ -576,15 +577,15 @@
     drawOverlay: (ctx, d, z) => OE.drawOverlay(ctx, d, z),
     panel(body) {
       const s = st();
-      const fillIn = ui().color({ value: s.fill, onInput: (v) => applyColor('fill', v, true), onChange: () => OE.commit('color') });
-      const strokeIn = ui().color({ value: s.stroke, onInput: (v) => applyColor('stroke', v, true), onChange: () => OE.commit('color') });
+      const fillIn = ui().colorRow({ label: t('fill'), value: s.fill, onInput: (v) => applyColor('fill', v, true), onChange: () => OE.commit('color') });
+      const strokeIn = ui().colorRow({ label: t('stroke'), value: s.stroke, onInput: (v) => applyColor('stroke', v, true), onChange: () => OE.commit('color') });
       const sync = () => { fillIn.set(s.fill); strokeIn.set(s.stroke); };
       const pick = (k) => {
         PV.ui.startPick(null, (c) => { applyColor(k, c); sync(); });
       };
       body.appendChild(ui().section(t('colors'),
-        h('div', { class: 'colorrow' }, h('span', { class: 'flabel' }, t('fill')), fillIn.el),
-        h('div', { class: 'colorrow' }, h('span', { class: 'flabel' }, t('stroke')), strokeIn.el),
+        fillIn.el,
+        strokeIn.el,
         h('div', { class: 'btnrow' },
           ui().btn({ icon: 'swap', label: t('swap_colors'), cls: 'compact tight', onClick: () => { const a = s.fill, b = s.stroke; applyColor('fill', b); applyColor('stroke', a); sync(); } }),
           ui().btn({ icon: 'refresh', label: t('default_colors'), cls: 'compact tight', onClick: () => { applyColor('fill', DEFAULT_COLORS.fill); applyColor('stroke', DEFAULT_COLORS.stroke); sync(); } }))));

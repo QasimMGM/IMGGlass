@@ -45,15 +45,17 @@
   UI.row = (...kids) => h('div', { class: 'prow' }, ...kids);
 
   // Slider with number box. returns {el, get, set}
-  UI.slider = ({ label, min = 0, max = 100, step = 1, value = 0, onInput, onChange, unit = '' }) => {
+  UI.slider = ({ label, min = 0, max = 100, step = 1, value = 0, onInput, onChange, unit = '', hardMax }) => {
+    // the slider handle covers min..max for quick adjusting; the number box accepts more for lengths (px / mm)
+    if (hardMax === undefined) hardMax = unit === 'px' ? max * 25 : unit === 'mm' ? max * 10 : max;
     const range = h('input', { type: 'range', min, max, step, value });
-    const num = h('input', { type: 'number', min, max, step, value, class: 'numbox' });
+    const num = h('input', { type: 'number', min, max: hardMax, step, value, class: 'numbox' });
     let cur = value;
     const set = (v, fire) => {
       v = Number(v);
       if (Number.isNaN(v)) v = cur;
-      v = Math.min(max, Math.max(min, v));
-      cur = v; range.value = v; num.value = v;
+      v = Math.min(hardMax, Math.max(min, v));
+      cur = v; range.value = Math.min(max, v); num.value = v;
       if (fire && onInput) onInput(v);
     };
     range.addEventListener('input', () => set(range.value, true));
@@ -79,6 +81,19 @@
     const cb = h('input', { type: 'checkbox', checked: !!value });
     cb.addEventListener('change', () => onChange && onChange(cb.checked));
     return { el: h('label', { class: 'check' }, cb, h('span', null, label)), cb, get: () => cb.checked, set: (v) => { cb.checked = !!v; } };
+  };
+
+  // One row for "name + on/off box + colour": [x] Fill      (eyedropper)(colour)
+  // checked === undefined -> no tick box (always on). locked -> ticked and cannot be changed.
+  UI.colorRow = ({ label, checked, locked = false, value = '#000000', onToggle, onInput, onChange }) => {
+    const hasBox = checked !== undefined;
+    const col = UI.color({ value, onInput, onChange });
+    const cb = hasBox ? h('input', { type: 'checkbox', checked: !!checked || locked, disabled: locked }) : null;
+    const el = h('div', { class: 'crow' }, hasBox ? h('label', { class: 'check' }, cb, h('span', null, label)) : h('span', { class: 'flabel' }, label), col.el);
+    const sync = () => el.classList.toggle('off', hasBox && !cb.checked);
+    if (cb) cb.addEventListener('change', () => { sync(); onToggle && onToggle(cb.checked); });
+    sync();
+    return { el, cb, color: col, get: () => col.get && col.get(), set: (v) => col.set && col.set(v), setChecked: (v) => { if (cb) { cb.checked = !!v; sync(); } } };
   };
 
   // ---- eyedropper helpers (shared by every colour box in the program) ----

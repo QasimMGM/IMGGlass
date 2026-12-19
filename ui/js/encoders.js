@@ -37,7 +37,7 @@
   E.format = (id) => E.FORMATS.find((f) => f.id === id) || E.FORMATS[0];
 
   E.defaults = () => ({
-    quality: 90, pngRemove: false, pngColor: '#ffffff', pngTol: 12, tiffCompression: 'deflate', avifQuality: 60, bg: '#ffffff', bmpBits: 24, gifColors: 256, webpQuality: 90,
+    quality: 90, pngRemove: false, pngColor: '#ffffff', pngTol: 12, tiffCompression: 'deflate', avifQuality: 60, bg: '#ffffff', bgOn: false, bmpBits: 24, gifColors: 256, webpQuality: 90,
     icoSizes: [256, 128, 64, 48, 32, 16], pdfPage: 'fit', pdfW: 210, pdfH: 297, pdfOrient: 'auto', pdfMargin: 10,
   });
 
@@ -290,9 +290,21 @@
     return out;
   };
 
+  // formats that cannot store transparency (the background colour is always used)
+  E.opaque = (fmtId, o) => fmtId === 'jpg' || fmtId === 'jpeg' || fmtId === 'pdf' || (fmtId === 'bmp' && o.bmpBits === 24);
+  // picture effects of the output options, in this order: remove a colour (PNG), then fill the background.
+  // forPreview: also fill for formats that always need a background (their encoders do it themselves)
+  E.prepare = (canvas, fmtId, o, forPreview) => {
+    let c = canvas;
+    if (fmtId === 'png' && o.pngRemove) c = E.colorToAlpha(c, o.pngColor, o.pngTol);
+    if (o.bgOn || (forPreview && E.opaque(fmtId, o))) c = U.flattenOn(c, o.bg);
+    return c;
+  };
+
   // ---------- main entry ----------
   E.encode = async function (canvas, fmtId, opts) {
     const o = Object.assign(E.defaults(), opts || {});
+    canvas = E.prepare(canvas, fmtId, o, false);
     switch (fmtId) {
       case 'jpg':
       case 'jpeg': {
@@ -300,7 +312,7 @@
         return U.blobToBytes(await U.canvasToBlob(c, 'image/jpeg', U.clamp(o.quality, 1, 100) / 100));
       }
       case 'png':
-        return U.blobToBytes(await U.canvasToBlob(o.pngRemove ? E.colorToAlpha(canvas, o.pngColor, o.pngTol) : canvas, 'image/png'));
+        return U.blobToBytes(await U.canvasToBlob(canvas, 'image/png'));
       case 'webp': {
         const blob = await U.canvasToBlob(canvas, 'image/webp', U.clamp(o.webpQuality, 1, 100) / 100);
         if (blob.type !== 'image/webp') throw new Error('WEBP encoding is not supported here');

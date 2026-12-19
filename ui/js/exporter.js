@@ -19,9 +19,6 @@
     return U.join(dir, name);
   };
 
-  // colour box for "remove colour": its eyedropper picks from the preview picture (see UI.startPick)
-  const pngPicker = (o, changed) => ui().color({ label: t('color'), value: o.pngColor, onInput: (v) => { o.pngColor = v; changed(); } }).el;
-
   X.optionsUI = (state, onChange) => {
     const root = h('div');
     const box = h('div', { class: 'fmtopts' });
@@ -30,18 +27,19 @@
       box.innerHTML = '';
       const o = state.opts;
       const f = state.fmt;
+      // background colour: for every format. Off = transparent. Formats without transparency always use it.
+      const opq = PV.enc.opaque(f, o);
+      box.appendChild(ui().colorRow({ label: t('background'), checked: opq || o.bgOn, locked: opq, value: o.bg, onToggle: (v) => { o.bgOn = v; changed(); }, onInput: (v) => { o.bg = v; changed(); } }).el);
+      if (opq) box.appendChild(h('div', { class: 'hint' }, t('bg_opaque_hint')));
       if (f === 'jpg' || f === 'jpeg') {
         box.appendChild(ui().slider({ label: t('quality'), min: 1, max: 100, value: o.quality, unit: '%', onInput: (v) => { o.quality = v; changed(); } }).el);
-        box.appendChild(ui().color({ label: t('background'), value: o.bg, onInput: (v) => { o.bg = v; changed(); } }).el);
-        box.appendChild(h('div', { class: 'hint' }, t('jpg_bg_hint')));
       } else if (f === 'png') {
         box.appendChild(h('div', { class: 'hint' }, t('png_hint')));
-        const rm = ui().check({ label: t('png_remove_color'), value: o.pngRemove, onChange: (v) => { o.pngRemove = v; rmBox.style.display = v ? '' : 'none'; changed(); } });
-        const rmBox = h('div', { style: { display: o.pngRemove ? '' : 'none' } },
-          pngPicker(o, changed),
-          ui().slider({ label: t('tolerance'), min: 0, max: 60, value: o.pngTol, unit: '%', onInput: (v) => { o.pngTol = v; changed(); } }).el);
-        box.appendChild(rm.el); box.appendChild(rmBox);
-      } else if (f === 'bmp') box.appendChild(ui().select({ label: t('bit_depth'), value: o.bmpBits, options: [{ v: 24, l: '24 bit' }, { v: 32, l: '32 bit (' + t('with_alpha') + ')' }], onChange: (v) => { o.bmpBits = +v; changed(); } }).el);
+        const tol = ui().slider({ label: t('tolerance'), min: 0, max: 60, value: o.pngTol, unit: '%', onInput: (v) => { o.pngTol = v; changed(); } }).el;
+        tol.style.display = o.pngRemove ? '' : 'none';
+        box.appendChild(ui().colorRow({ label: t('png_remove_color'), checked: o.pngRemove, value: o.pngColor, onToggle: (v) => { o.pngRemove = v; tol.style.display = v ? '' : 'none'; changed(); }, onInput: (v) => { o.pngColor = v; changed(); } }).el);
+        box.appendChild(tol);
+      } else if (f === 'bmp') box.appendChild(ui().select({ label: t('bit_depth'), value: o.bmpBits, options: [{ v: 24, l: '24 bit' }, { v: 32, l: '32 bit (' + t('with_alpha') + ')' }], onChange: (v) => { o.bmpBits = +v; build(); changed(); } }).el);
       else if (f === 'gif') {
         box.appendChild(ui().slider({ label: t('colors'), min: 2, max: 256, value: o.gifColors, onInput: (v) => { o.gifColors = v; changed(); } }).el);
         box.appendChild(h('div', { class: 'hint' }, t('gif_hint')));
@@ -220,7 +218,6 @@
   };
 
   X.drawMerge = (ctx, imgs, lay, o, k = 1) => {
-    if (o.bg !== 'transparent') { ctx.fillStyle = o.bg; ctx.fillRect(0, 0, lay.W * k, lay.H * k); }
     imgs.forEach((im, i) => {
       const c = lay.cells[i];
       // content box inside the cell (centered)
@@ -247,7 +244,7 @@
     const right = h('div', { class: 'exright' });
     root.appendChild(left); root.appendChild(right);
     const state = X.newState('jpeg');
-    const o = { layout: 'vertical', cols: 2, rows: 0, size: 'original', cw: 800, ch: 600, fit: 'contain', gap: 0, margin: 0, border: 0, borderColor: '#ffffff', bg: '#ffffff', maxSide: 16000 };
+    const o = { layout: 'vertical', cols: 2, rows: 0, size: 'original', cw: 800, ch: 600, fit: 'contain', gap: 0, margin: 0, border: 0, borderColor: '#ffffff', maxSide: 16000 };
     const cfg = { merge: !!opts.merge, dirBatch: PV.settings.data.exportDirs.batch || '', dirMerge: PV.settings.data.exportDirs.merge || '', last: '', naming: 'same', text: '', start: 1, onePdf: false };
     const cache = new Map();
     const preview = h('canvas', { class: 'mergeprev' });
@@ -267,7 +264,8 @@
       const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); draw(g, k);
       // "remove colour" for PNG is shown live on the preview; rawPrev keeps the untouched picture for the eyedropper
       rawPrev = U.copyCanvas(cv);
-      if (state.fmt === 'png' && state.opts.pngRemove) { const fx = PV.enc.colorToAlpha(rawPrev, state.opts.pngColor, state.opts.pngTol); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(fx, 0, 0); }
+      const fx = PV.enc.prepare(rawPrev, state.fmt, state.opts, true);
+      if (fx !== rawPrev) { g.clearRect(0, 0, cv.width, cv.height); g.drawImage(fx, 0, 0); }
     };
     const getImgs = async () => { const out = []; for (const it of list.items) { const key = it.path || it.id; if (!cache.has(key)) cache.set(key, await loadItem(it)); out.push(cache.get(key)); } return out; };
     const refresh = U.debounce(async () => {
@@ -311,9 +309,13 @@
     mergeBody.appendChild(lay.el); mergeBody.appendChild(gridBox); mergeBody.appendChild(size.el); mergeBody.appendChild(customBox); mergeBody.appendChild(fitSel.el);
     mergeBody.appendChild(ui().slider({ label: t('spacing'), min: 0, max: 200, value: o.gap, unit: 'px', onInput: (v) => { o.gap = v; re(); } }).el);
     mergeBody.appendChild(ui().slider({ label: t('outer_margin'), min: 0, max: 200, value: o.margin, unit: 'px', onInput: (v) => { o.margin = v; re(); } }).el);
-    mergeBody.appendChild(ui().slider({ label: t('frame'), min: 0, max: 40, value: o.border, unit: 'px', onInput: (v) => { o.border = v; re(); } }).el);
-    mergeBody.appendChild(ui().color({ label: t('frame_color'), value: o.borderColor, onInput: (v) => { o.borderColor = v; re(); } }).el);
-    mergeBody.appendChild(ui().select({ label: t('background'), value: o.bg === 'transparent' ? 'transparent' : 'color', options: [{ v: 'color', l: t('solid_color') }, { v: 'transparent', l: t('transparent') }], onChange: (v) => { o.bg = v === 'transparent' ? 'transparent' : '#ffffff'; re(); } }).el);
+    let lastBorder = o.border || 4;
+    const frameSl = ui().slider({ label: t('frame_width'), min: 0, max: 40, value: o.border, unit: 'px', onInput: (v) => { o.border = v; if (v > 0) lastBorder = v; re(); } });
+    frameSl.el.style.display = o.border > 0 ? '' : 'none';
+    const frameRow = ui().colorRow({ label: t('frame'), checked: o.border > 0, value: o.borderColor,
+      onToggle: (v) => { o.border = v ? lastBorder : 0; frameSl.set(o.border); frameSl.el.style.display = v ? '' : 'none'; re(); },
+      onInput: (v) => { o.borderColor = v; re(); } });
+    mergeBody.appendChild(frameRow.el); mergeBody.appendChild(frameSl.el);
     const mergeChk = ui().check({ label: t('merge_enable'), value: cfg.merge, onChange: (v) => { cfg.merge = v; syncMerge(); re(); } });
     left.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('merge_images')), mergeChk.el, mergeBody));
 

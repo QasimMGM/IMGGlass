@@ -851,7 +851,7 @@ PV.i18n.add({
   "later": ["لاحقاً", "Later"],
   "up_to_date": ["أنت تستخدم أحدث إصدار.", "You are using the latest version."],
   "update_failed": ["تعذّر التحقق من التحديثات (تحقق من اتصال الإنترنت). هل تريد فتح صفحة الإصدارات؟", "Could not check for updates (check your internet connection). Open the releases page?"],
-  "png_remove_color": ["إزالة لون (تحويله إلى شفافية)", "Remove a colour (make it transparent)"],
+  "png_remove_color": ["إزالة لون", "Remove colour"],
   "bg_engine_color": ["حسب اللون", "By colour"],
   "bg_key_color": ["اللون المراد إزالته", "Colour to remove"],
   "bg_edge_only": ["من الحواف فقط", "From the edges only"],
@@ -866,4 +866,7 @@ PV.i18n.add({
   "no_releases": ["لا يوجد إصدار منشور في صفحة الإصدارات بعد، لذلك لا توجد تحديثات.", "No release has been published on the releases page yet, so there are no updates."],
   "pick_transparent": ["هذه النقطة شفافة، اختر نقطة أخرى.", "That point is transparent, pick another one."],
   "releases_404": ["تعذّر الوصول إلى قائمة الإصدارات على GitHub (خطأ 404). يحدث هذا غالباً عندما يكون المستودع خاصاً (Private)، فلا يستطيع البرنامج رؤية إصداراته. اجعل المستودع عاماً (Public) ثم أعد المحاولة.", "Could not reach the releases list on GitHub (error 404). This usually happens when the repository is Private, so the program cannot see its releases. Make the repository Public and try again."],
+  "bg_fill_color": ["لون الخلفية (بدل الشفافية)", "Background colour (instead of transparency)"],
+  "bg_opaque_hint": ["هذه الصيغة لا تدعم الشفافية، لذلك تُملأ المناطق الشفافة بهذا اللون دائماً.", "This format has no transparency, so transparent areas are always filled with this colour."],
+  "frame_width": ["سماكة الإطار", "Frame width"],
 });

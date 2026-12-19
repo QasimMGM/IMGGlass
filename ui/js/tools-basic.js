@@ -231,11 +231,7 @@
       });
       showCanvas();
       const clinkBtn = ui().btn({ icon: 'link', title: t('keep_ratio'), cls: 'icononly mini' + (sz.clink ? ' on' : ''), onClick: () => { sz.clink = !sz.clink; clinkBtn.classList.toggle('on', sz.clink); } });
-      const cbg = ui().select({
-        label: t('fill_with'), value: sz.cbg,
-        options: [{ v: 'transparent', l: t('transparent') }, { v: '#ffffff', l: t('white') }, { v: '#000000', l: t('black') }, { v: 'color', l: t('color') }],
-        onChange: (v) => { sz.cbg = v; rerender(); },
-      });
+      const cbg = fillRow(sz, 'cbg', () => rerender());
       const cswap = ui().btn({ icon: 'swapwh', title: t('swap_wh'), cls: 'icononly mini', onClick: () => {
         const tw = d.w + sz.pad.l + sz.pad.r, th = d.h + sz.pad.t + sz.pad.b;
         const aw = th - d.w, ah = tw - d.h;
@@ -262,10 +258,7 @@
       const flipBtns = {};
       const markFlips = () => { flipBtns.h.classList.toggle('on', sz.m[0] === -1 || sz.m[1] === -1 || sz.m[2] === -1 || (sz.m[1] === 1 && sz.m[2] === 1)); flipBtns.v.classList.toggle('on', false); };
       const ang = ui().num({ label: t('angle'), value: sz.angle, min: -360, max: 360, step: 0.1, onChange: (v) => { sz.angle = v || 0; mark('rotate'); } });
-      const rbg = ui().select({
-        label: t('fill_with'), value: sz.rfill, options: [{ v: 'transparent', l: t('transparent') }, { v: '#ffffff', l: t('white') }, { v: '#000000', l: t('black') }, { v: 'color', l: t('color') }],
-        onChange: (v) => { sz.rfill = v; mark('rotate'); },
-      });
+      const rbg = fillRow(sz, 'rfill', () => mark('rotate'));
       const stBtn = ui().btn({
         icon: 'line', label: t('straighten'), title: t('straighten_hint'),
         onClick: () => { sz.mode = sz.mode === 'straighten' ? null : 'straighten'; stBtn.classList.toggle('on', sz.mode === 'straighten'); if (sz.mode) PV.ui.toast(t('straighten_hint')); },
@@ -354,6 +347,15 @@
 
   // ======================= Crop =======================
   const ASPECTS = [['free', 0], ['original', -1], ['1:1', 1], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9], ['16:10', 16 / 10], ['3:4', 3 / 4], ['2:3', 2 / 3], ['9:16', 9 / 16]];
+  // "background" row: tick = fill the new / empty area with this colour, no tick = leave it transparent
+  const fillRow = (st, k, onChange) => {
+    st[k + 'Col'] = st[k] !== 'transparent' ? st[k] : (st[k + 'Col'] || '#ffffff');
+    return ui().colorRow({
+      label: t('background'), checked: st[k] !== 'transparent', value: st[k + 'Col'],
+      onToggle: (v) => { st[k] = v ? st[k + 'Col'] : 'transparent'; onChange(); },
+      onInput: (v) => { st[k + 'Col'] = v; if (st[k] !== 'transparent') st[k] = v; onChange(); },
+    });
+  };
   const crop = { base: null, rect: null, aspect: 'free', ref: [0.5, 0.5], extend: true, bg: '#ffffff', drag: null, inputs: null };
 
   const aspectValue = (d) => {
@@ -421,11 +423,7 @@
       crop.inputs = { w: nw, h: nh };
       syncInputs();
       const ext = ui().check({ label: t('crop_extend'), value: crop.extend, onChange: (v) => { crop.extend = v; } });
-      const bg = ui().select({
-        label: t('fill_with'), value: crop.bg,
-        options: [{ v: '#ffffff', l: t('white') }, { v: 'transparent', l: t('transparent') }, { v: '#000000', l: t('black') }, { v: 'color', l: t('color') }],
-        onChange: (v) => { crop.bg = v; },
-      });
+      const bg = fillRow(crop, 'bg', () => {});
       body.appendChild(ui().section(t('crop_area'), asp.el, h('div', { class: 'cropsize' }, nw.el, nh.el, h('div', { class: 'refwrap' }, h('div', { class: 'refcap' }, t('crop_ref')), refGrid)), ext.el, bg.el,
         h('div', { class: 'applyrow' },
           ui().btn({ label: t('crop'), icon: 'crop', cls: 'primary', onClick: () => doCrop() }),
