@@ -106,10 +106,29 @@
     B.updateSelectionUI();
   }
 
+  // what the star button acts on: the selected folder / picture, otherwise the folder being viewed
+  B.favTarget = () => {
+    if (B.sel.size === 1) {
+      const p = [...B.sel][0];
+      const e = B.entries.find((x) => x.path === p);
+      const S = PV.settings;
+      const isDir = e ? !!e.is_dir : (S.data.favFolders.includes(p) ? true : (S.favImages.has(p) || /\.(jpe?g|png|webp|gif|bmp|tiff?|avif|heic|svg|ico)$/i.test(p) ? false : true));
+      return { path: p, isDir };
+    }
+    return B.path ? { path: B.path, isDir: true } : null;
+  };
+  B.updateStar = () => {
+    const el = document.getElementById('favstar'); if (!el) return;
+    const f = B.favTarget(), on = !!f && PV.app.isFavorite(f.path, f.isDir);
+    el.classList.toggle('on', on); el.disabled = !f;
+    el.title = t(on ? 'remove_from_favorites' : 'add_to_favorites');
+  };
+  PV.bus.on('favchanged', () => B.updateStar());
   B.updateSelectionUI = () => {
     document.querySelectorAll('#browsearea .item').forEach((el) => el.classList.toggle('sel', B.sel.has(el.dataset.path)));
     const c = document.getElementById('selcount');
     if (c) c.textContent = B.sel.size ? t('n_selected', B.sel.size) : t('n_items', B.visible().length);
+    B.updateStar();
     PV.bus.emit('browsesel');
   };
 
@@ -206,7 +225,8 @@
       [t('rename'), () => B.rename(), 'pencil', { disabled: !B.selectedPaths().length }], [t('delete'), () => B.remove(), 'trash', { disabled: !B.selectedPaths().length }],
       [t('tool_props'), () => PV.tools.togglePanel('propsOff'), 'info', { on: PV.tools.panelOpen('propsOff') }], '-',
       [t('filter'), () => { B.toggleFilter(); PV.app.renderBar(); }, 'filter', { on: B.filterOpen }], [t('refresh'), () => B.refresh(), 'refresh']);
-    if (B.path) items.push([t('add_to_favorites'), () => PV.app.addFavoriteFolder(e && e.is_dir ? e.path : B.path), 'star']);
+    const ft = e ? { path: e.path, isDir: !!e.is_dir } : (B.path ? { path: B.path, isDir: true } : null);
+    if (ft) { const on = PV.app.isFavorite(ft.path, ft.isDir); items.push([t(on ? 'remove_from_favorites' : 'add_to_favorites'), () => PV.app.toggleFavorite(ft.path, ft.isDir), 'star', { on }]); }
     ui().popupMenu(ev, items);
   }
 
@@ -231,7 +251,7 @@
       });
     } else crumbs.appendChild(h('span', { class: 'crumb static' }, t('this_pc')));
     const bar = h('div', { class: 'pathbar' }, ui().icon(B.path ? 'folder' : 'pc', 18), crumbs,
-      ui().btn({ icon: 'star', title: t('add_to_favorites'), cls: 'icononly', onClick: () => B.path && PV.app.addFavoriteFolder(B.path) }),
+      ui().btn({ icon: 'star', title: t('add_to_favorites'), cls: 'icononly favstar', id: 'favstar', onClick: () => { const f = B.favTarget(); if (f) PV.app.toggleFavorite(f.path, f.isDir); } }),
       B.filterOpen ? h('input', { type: 'text', class: 'filterin', placeholder: t('filter_hint'), value: B.filter, oninput: (ev) => { B.filter = ev.target.value; renderItems(); }, id: 'filterin' }) : null);
     area.appendChild(bar);
     const box = h('div', { class: 'items', id: 'items', tabindex: '0' });

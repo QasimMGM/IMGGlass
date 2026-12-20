@@ -325,6 +325,16 @@
     if (!silent) PV.ui.toast(t('added_to_favorites'));
     renderMenu();
   };
+  A.isFavorite = (p, isDir) => !!p && (isDir ? S.data.favFolders.includes(p) : S.favImages.has(p));
+  // star button of the Import page: adds the folder / picture to the favourites, or takes it out again
+  A.toggleFavorite = (p, isDir) => {
+    if (!p) return;
+    const was = A.isFavorite(p, isDir);
+    if (isDir) { S.data.favFolders = S.data.favFolders.filter((x) => x !== p); if (!was) S.data.favFolders.push(p); S.save(); }
+    else { if (was) S.favImages.delete(p); else S.favImages.add(p); S.saveFavs(); }
+    PV.ui.toast(t(was ? 'removed_from_favorites' : 'added_to_favorites'));
+    renderMenu(); PV.bus.emit('favchanged');
+  };
   A.toggleFavoriteImage = () => {
     const d = state.cur;
     if (!d || !d.path) { PV.ui.toast(t('save_first')); return; }

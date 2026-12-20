@@ -32,8 +32,8 @@
 
   UI.icon = (name, size) => h('span', { class: 'icwrap', html: PV.icon(name, size) });
 
-  UI.btn = ({ icon, label, title, onClick, cls = '', disabled }) =>
-    h('button', { class: 'btn ' + cls, type: 'button', title: title || label || '', onclick: onClick, disabled },
+  UI.btn = ({ icon, label, title, onClick, cls = '', disabled, id }) =>
+    h('button', { class: 'btn ' + cls, type: 'button', id, title: title || label || '', onclick: onClick, disabled },
       icon ? UI.icon(icon, 18) : null, label ? h('span', null, label) : null);
 
   UI.field = (label, control, cls = '') =>

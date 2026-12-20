@@ -511,3 +511,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .limg.dropafter { box-shadow: 0 -2px 0 0 var(--accent) inset; }
 .secbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 10px; }
 .secbtn { flex-direction: column; gap: 2px; height: 52px; font-size: 11.5px; }
+
+.favstar.on { color: #f5b301; }
+.favstar.on svg, .favstar.on svg * { fill: currentColor; }
+.favstar:disabled { opacity: .4; }

@@ -874,4 +874,6 @@ PV.i18n.add({
   "box_border_w": ["سمك الإطار", "Border width"],
   "box_hint": ["اسحب إحدى النقطتين الخضراوين إلى الخارج لتصبح ذراع تأشير بثلاث نقاط (قاعدتان ورأس)، واسحب رأسها إلى داخل الصندوق لإزالتها.", "Drag one of the two green dots outwards to make a pointer arm with three points (two base points and a tip); drag its tip back inside the box to remove it."],
   "sec_shape": ["شكل", "Shape"],
+  "removed_from_favorites": ["أُزيلت من المفضلة", "Removed from favorites"],
+  "remove_from_favorites": ["إزالة من المفضلة", "Remove from favorites"],
 });
