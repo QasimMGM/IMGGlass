@@ -71,7 +71,9 @@
     const pw = O.apply(m, pv[0], pv[1]);
     pts.pivot = { x: pw[0], y: pw[1], cur: 'move' };
     // text box pointer arms: two base points on the outline and the tip of each
-    if (o.type === 'text' && o.box && o.box !== 'none') (o.arms || []).forEach((arm, i) => {
+    if (o.type === 'text' && o.box && o.box !== 'none') [0, 1].forEach((i) => {
+      const arm = (o.arms || [])[i];
+      if (!arm) { const s = O.armSlot(o, i); const w = O.apply(m, s.p[0], s.p[1]); pts['arm' + i + 'd'] = { x: w[0], y: w[1], cur: 'crosshair', arm: true }; return; }
       const q = O.armPts(o, arm);
       [['a', q.a], ['b', q.b], ['t', q.t]].forEach(([k, p]) => { const w = O.apply(m, p[0], p[1]); pts['arm' + i + k] = { x: w[0], y: w[1], cur: 'crosshair', arm: true }; });
     });
@@ -255,11 +257,25 @@
       });
     } else if (dr.kind === 'arm') {
       const o = d.objects.find((q) => q.id === dr.id);
-      if (!o || !o.arms[dr.arm]) return;
+      if (!o) return;
+      o.arms = o.arms || [null, null];
       const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
       const arm = o.arms[dr.arm];
-      if (dr.k === 't') arm.t = [lx - o.x, ly - o.y];
-      else { const s = O.boxSnap(o, (lx - o.x) / (o.w || 1), (ly - o.y) / (o.h || 1)); arm[dr.k] = [s[0], s[1]]; }
+      if (dr.k === 'd' || dr.k === 't') {
+        // dragging the dormant dot (or an arm's tip) outwards makes / moves the arm; dragging the tip back inside removes the arm again
+        const m = 12 / d.zoom;
+        if (!arm) {
+          if (!O.insideBox(o, lx, ly, m)) {
+            const s = O.armSlot(o, dr.arm), half = Math.min(0.08, 28 / Math.max(o.w, o.h, 1));
+            const horiz = Math.abs(s.f[1] - 0.5) > 0.4;      // base on the top / bottom side: the two base points differ in x
+            const a = horiz ? [s.f[0] - half, s.f[1]] : [s.f[0], s.f[1] - half], b = horiz ? [s.f[0] + half, s.f[1]] : [s.f[0], s.f[1] + half];
+            const sa = O.boxSnap(o, a[0], a[1]), sb = O.boxSnap(o, b[0], b[1]);
+            o.arms[dr.arm] = { a: [sa[0], sa[1]], b: [sb[0], sb[1]], t: [lx - o.x, ly - o.y] };
+            dr.k = 't';
+          }
+        } else if (O.insideBox(o, lx, ly, 0)) { o.arms[dr.arm] = null; dr.k = 'd'; }
+        else arm.t = [lx - o.x, ly - o.y];
+      } else if (arm) { const s = O.boxSnap(o, (lx - o.x) / (o.w || 1), (ly - o.y) / (o.h || 1)); arm[dr.k] = [s[0], s[1]]; }
     } else if (dr.kind === 'marquee') {
       dr.cur = pt;
     } else if (dr.kind === 'grotate') {
@@ -295,6 +311,7 @@
         o.pivot = null;
         O.sync(o);
         setCenter(o, nx + (wc[0] - b.x) * sx, ny + (wc[1] - b.y) * sy);
+        keepPivot(o, sn0, O.matrix(sn0));
       });
     } else if (dr.kind === 'gskew') {
       const b = dr.box0, ctrl = e.ctrlKey || e.metaKey;
@@ -353,6 +370,18 @@
     PV.viewer.requestRender();
   };
 
+  // a pivot the user moved stays at the same place in the image when the shape is resized (until he resets it)
+  function keepPivot(o, o0, m0) {
+    if (!o0.pivot) return;
+    const pw = O.apply(m0, o0.pivot[0], o0.pivot[1]);
+    const m = O.matrix(o);
+    const p = O.apply(O.invert(m), pw[0], pw[1]);
+    const L = O.linear(o);
+    o.pivot = p;
+    o.tx = m[4] - p[0] + (L[0] * p[0] + L[2] * p[1]);
+    o.ty = m[5] - p[1] + (L[1] * p[0] + L[3] * p[1]);
+  }
+
   function resizeTo(o, dr, pt, e) {
     const o0 = dr.o0;
     const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
@@ -376,6 +405,7 @@
     o.tx = 0; o.ty = 0;
     const w1 = O.apply(O.matrix(o), na[0], na[1]);
     o.tx = world0[0] - w1[0]; o.ty = world0[1] - w1[1];
+    keepPivot(o, o0, dr.m0);
   }
 
   OE.pointerUp = () => {

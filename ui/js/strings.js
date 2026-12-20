@@ -872,7 +872,6 @@ PV.i18n.add({
   "box_ellipse": ["دائري", "Oval"],
   "box_border": ["الإطار", "Border"],
   "box_border_w": ["سمك الإطار", "Border width"],
-  "box_add_arm": ["ذراع تأشير", "Pointer arm"],
-  "box_del_arm": ["حذف ذراع", "Remove arm"],
-  "box_hint": ["اسحب النقاط الخضراء: نقطتا القاعدة تتحركان على محيط الصندوق، ونقطة الرأس تحدد اتجاه الذراع وطولها.", "Drag the green points: the two base points slide along the box outline, the tip sets the direction and length of the arm."],
+  "box_hint": ["اسحب إحدى النقطتين الخضراوين إلى الخارج لتصبح ذراع تأشير بثلاث نقاط (قاعدتان ورأس)، واسحب رأسها إلى داخل الصندوق لإزالتها.", "Drag one of the two green dots outwards to make a pointer arm with three points (two base points and a tip); drag its tip back inside the box to remove it."],
+  "sec_shape": ["شكل", "Shape"],
 });

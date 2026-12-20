@@ -70,7 +70,7 @@
       text: '', font: 'Segoe UI', size: 32, bold: false, italic: false, underline: false, align: 'start', dir: 'auto',
       lh: 1.3, pad: 6, bgOn: false, bg: '#000000', fill: '#ffffff', strokeOn: false, stroke: '#000000', sw: 2,
       // text box: 'none' | 'rect' | 'round' | 'ellipse', its border, and pointer arms (callouts) with base points on the outline
-      box: 'none', boxR: 24, bline: true, bcol: '#1a1a1a', bsw: 3, arms: [],
+      box: 'none', boxR: 24, bline: true, bcol: '#1a1a1a', bsw: 3, arms: [null, null],
     },
     table: {
       rows: 3, cols: 3, cells: [['', '', ''], ['', '', ''], ['', '', '']], font: 'Segoe UI', size: 22, lh: 1.3, pad: 8,
@@ -112,6 +112,13 @@
       if (i === 0) px = 0; else if (i === 1) px = w; else if (i === 2) py = 0; else py = h;
     }
     return [px / (w || 1), py / (h || 1), o.x + px, o.y + py];
+  };
+  // the two "dormant" green dots of a text box sit on the bottom edge; dragging one outwards turns it into an arm
+  O.armSlot = (o, i) => { const s = O.boxSnap(o, i === 0 ? 0.28 : 0.72, 1); return { f: [s[0], s[1]], p: [s[2], s[3]] }; };
+  O.insideBox = (o, x, y, margin) => {
+    const m = margin || 0;
+    if (o.box === 'ellipse') { const dx = (x - (o.x + o.w / 2)) / (o.w / 2 + m || 1), dy = (y - (o.y + o.h / 2)) / (o.h / 2 + m || 1); return dx * dx + dy * dy <= 1; }
+    return x >= o.x - m && x <= o.x + o.w + m && y >= o.y - m && y <= o.y + o.h + m;
   };
   O.armPts = (o, arm) => {
     const a = O.boxSnap(o, arm.a[0], arm.a[1]), b = O.boxSnap(o, arm.b[0], arm.b[1]);
@@ -343,7 +350,7 @@
     const dir = O.textDir(o);
     if (o.box && o.box !== 'none') {
       // box + arms: the outline is stroked twice as wide and the fill is painted over it, which leaves one clean outline around the whole shape
-      const arms = (o.arms || []).map((a) => O.armPts(o, a));
+      const arms = (o.arms || []).filter(Boolean).map((a) => O.armPts(o, a));
       const shapes = () => { ctx.beginPath(); O.boxPath(ctx, o); arms.forEach((a) => { ctx.moveTo(a.a[0], a.a[1]); ctx.lineTo(a.t[0], a.t[1]); ctx.lineTo(a.b[0], a.b[1]); ctx.closePath(); }); };
       ctx.setLineDash([]); ctx.lineJoin = 'round';
       if (o.bline && o.bsw > 0) { shapes(); ctx.strokeStyle = o.bcol; ctx.lineWidth = o.bgOn ? o.bsw * 2 : o.bsw; ctx.stroke(); }
@@ -614,9 +621,10 @@
       return false;
     }
     if (lx >= o.x - tol && ly >= o.y - tol && lx <= o.x + o.w + tol && ly <= o.y + o.h + tol) return true;
-    if (o.type === 'text' && o.box && o.box !== 'none' && o.arms && o.arms.length) {
+    if (o.type === 'text' && o.box && o.box !== 'none' && o.arms && o.arms.some(Boolean)) {
       const sg = (px, py, ax, ay, bx, by) => (px - bx) * (ay - by) - (ax - bx) * (py - by);
       return o.arms.some((arm) => {
+        if (!arm) return false;
         const q = O.armPts(o, arm);
         const d1 = sg(lx, ly, q.a[0], q.a[1], q.t[0], q.t[1]), d2 = sg(lx, ly, q.t[0], q.t[1], q.b[0], q.b[1]), d3 = sg(lx, ly, q.b[0], q.b[1], q.a[0], q.a[1]);
         return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));

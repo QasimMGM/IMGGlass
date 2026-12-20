@@ -320,8 +320,9 @@
       label: t('box_shape'), value: txt ? txt.box : textState.box,
       options: [{ v: 'none', l: t('box_none') }, { v: 'rect', l: t('box_rect') }, { v: 'round', l: t('box_round') }, { v: 'ellipse', l: t('box_ellipse') }],
       onChange: (v) => {
-        if (!txt) { textState.box = v; T.renderPanel(); return; }
-        OE.mutate((q) => { q.box = v; if (v !== 'none' && !q._boxInit) Object.assign(q, BOX_LOOK); if (v === 'none') q.arms = []; O.sync(q); });
+        textState.box = v;   // the last chosen shape is also the shape of the next text box
+        if (!txt) { T.renderPanel(); return; }
+        OE.mutate((q) => { q.box = v; if (v !== 'none' && !q._boxInit) Object.assign(q, BOX_LOOK); if (v === 'none') q.arms = [null, null]; O.sync(q); });
         OE.commit('text box'); T.renderPanel();
       },
     });
@@ -332,18 +333,6 @@
         onToggle: (v) => { OE.mutate((q) => { q.bline = v; }); OE.commit('border'); },
         onInput: (v) => OE.mutate((q) => { q.bcol = v; }), onChange: () => OE.commit('border') }).el);
       kids.push(ui().slider({ label: t('box_border_w'), min: 0, max: 30, value: txt.bsw, onInput: (v) => OE.mutate((q) => { q.bsw = v; }), onChange: () => OE.commit('border') }).el);
-      const n = (txt.arms || []).length;
-      const addArm = () => {
-        OE.mutate((q) => {
-          const i = (q.arms || []).length;
-          q.arms = q.arms || [];
-          q.arms.push(i === 0 ? { a: [0.2, 1], b: [0.34, 1], t: [q.w * 0.12, q.h * 1.8] } : { a: [1, 0.3], b: [1, 0.5], t: [q.w * 1.3, q.h * 0.55] });
-        });
-        OE.commit('arm'); T.renderPanel();
-      };
-      kids.push(h('div', { class: 'btnrow' },
-        ui().btn({ icon: 'plus', label: t('box_add_arm'), cls: 'compact', disabled: n >= 2, onClick: addArm }),
-        ui().btn({ icon: 'trash', label: t('box_del_arm'), cls: 'compact', disabled: n === 0, onClick: () => { OE.mutate((q) => { q.arms.pop(); }); OE.commit('arm'); T.renderPanel(); } })));
       kids.push(h('div', { class: 'hint' }, t('box_hint')));
     }
     return ui().section(t('text_box'), ...kids);
@@ -495,7 +484,7 @@
   (function () {
     const R = T.registry;
     const impl = { draw: R.draw, text: R.text, image: R.image };
-    const SECTIONS = [['draw', 'brush', 'tool_draw'], ['text', 'text', 'tool_text'], ['image', 'image', 'tool_image']];
+    const SECTIONS = [['draw', 'brush', 'sec_shape'], ['text', 'text', 'tool_text'], ['image', 'image', 'tool_image']];
     T.order = T.order.filter((id) => id !== 'text' && id !== 'image');
     impl.text.parent = 'draw'; impl.image.parent = 'draw';
     const cur = () => impl[merged.section] || impl.draw;
