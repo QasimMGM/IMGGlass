@@ -351,10 +351,11 @@
     if (o.box && o.box !== 'none') {
       // box + arms: the outline is stroked twice as wide and the fill is painted over it, which leaves one clean outline around the whole shape
       const arms = (o.arms || []).filter(Boolean).map((a) => O.armPts(o, a));
-      const shapes = () => { ctx.beginPath(); O.boxPath(ctx, o); arms.forEach((a) => { ctx.moveTo(a.a[0], a.a[1]); ctx.lineTo(a.t[0], a.t[1]); ctx.lineTo(a.b[0], a.b[1]); ctx.closePath(); }); };
+      // every part is its own path (a shared path with opposite winding would punch holes where arm and box overlap)
+      const parts = [() => O.boxPath(ctx, o)].concat(arms.map((a) => () => { ctx.moveTo(a.a[0], a.a[1]); ctx.lineTo(a.t[0], a.t[1]); ctx.lineTo(a.b[0], a.b[1]); ctx.closePath(); }));
       ctx.setLineDash([]); ctx.lineJoin = 'round';
-      if (o.bline && o.bsw > 0) { shapes(); ctx.strokeStyle = o.bcol; ctx.lineWidth = o.bgOn ? o.bsw * 2 : o.bsw; ctx.stroke(); }
-      if (o.bgOn) { shapes(); ctx.fillStyle = o.bg; ctx.fill('nonzero'); }
+      if (o.bline && o.bsw > 0) { ctx.strokeStyle = o.bcol; ctx.lineWidth = o.bgOn ? o.bsw * 2 : o.bsw; parts.forEach((f) => { ctx.beginPath(); f(); ctx.stroke(); }); }
+      if (o.bgOn) { ctx.fillStyle = o.bg; parts.forEach((f) => { ctx.beginPath(); f(); ctx.fill(); }); }
     } else if (o.bgOn) { ctx.fillStyle = o.bg; ctx.fillRect(o.x, o.y, o.w, o.h); }
     ctx.font = O.fontStr(o);
     ctx.direction = dir;
