@@ -68,14 +68,17 @@
       if (Math.hypot(pt.x - l[0], pt.y - l[1]) * doc().zoom >= 2) o.pts.push([pt.x, pt.y]);
     } else if (c.type === 'line' || c.type === 'arrow') {
       if (e.shiftKey) { const ang = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 12)) * (Math.PI / 12); const len = Math.hypot(b.x - a.x, b.y - a.y); b = { x: a.x + Math.cos(ang) * len, y: a.y + Math.sin(ang) * len }; }
-      o.x = 0; o.y = 0; o.pts = [[a.x, a.y], [b.x, b.y]];
+      // Ctrl: the start point is the centre of the line
+      o.x = 0; o.y = 0; o.pts = e.ctrlKey ? [[2 * a.x - b.x, 2 * a.y - b.y], [b.x, b.y]] : [[a.x, a.y], [b.x, b.y]];
     } else if (c.type === 'emoji' || c.type === 'badge' || c.type === 'mouse') {
       const s = Math.max(28, Math.hypot(b.x - a.x, b.y - a.y) * 2);
       o.x = a.x - s / 2; o.y = a.y - s / 2; o.w = s; o.h = s;
     } else {
       let w = b.x - a.x, hh = b.y - a.y;
       if (e.shiftKey || c.type === 'polygon') { const k = Math.max(Math.abs(w), Math.abs(hh)); w = Math.sign(w || 1) * k; hh = Math.sign(hh || 1) * k; }
-      o.x = Math.min(a.x, a.x + w); o.y = Math.min(a.y, a.y + hh); o.w = Math.abs(w); o.h = Math.abs(hh);
+      // Ctrl: drawn from the centre (the start point stays in the middle)
+      if (e.ctrlKey) { o.x = a.x - Math.abs(w); o.y = a.y - Math.abs(hh); o.w = 2 * Math.abs(w); o.h = 2 * Math.abs(hh); }
+      else { o.x = Math.min(a.x, a.x + w); o.y = Math.min(a.y, a.y + hh); o.w = Math.abs(w); o.h = Math.abs(hh); }
     }
     PV.viewer.requestRender();
   }
@@ -281,7 +284,9 @@
   });
 
   // ======================= Text =======================
-  const textState = { pendingFocus: false, tw: 3, th: 3 };
+  const textState = { pendingFocus: false, tw: 3, th: 3, box: 'none' };
+  // look of a text box when it is switched on for the first time (soft yellow note with dark text)
+  const BOX_LOOK = { bgOn: true, bg: '#fff3b0', fill: '#1a1a1a', pad: 14, bline: true, bcol: '#1a1a1a', bsw: 3, _boxInit: true };
 
   function newText(pt, width) {
     const s = st();
@@ -290,6 +295,7 @@
       shadow: s.shadow, shBlur: s.shBlur, shDx: s.shDx, shDy: s.shDy, shColor: s.shColor, blur: 0,
       x: pt.x, y: pt.y, w: Math.max(80, width || 360), size: Math.max(24, Math.round(doc().h / 18)), align: 'start',
     });
+    if (textState.box !== 'none') Object.assign(o, BOX_LOOK, { box: textState.box, sw: 2 });
     OE.add(o, 'add text');
     textState.pendingFocus = true;
     T.renderPanel();
@@ -306,6 +312,41 @@
       ui().color({ label: t('table_header_color'), value: o.hbg, onInput: (v) => OE.mutate((q) => { q.hbg = v; }), onChange: () => OE.commit('table') }).el,
       ui().color({ label: t('table_body_color'), value: o.bg, onInput: (v) => OE.mutate((q) => { q.bg = v; }), onChange: () => OE.commit('table') }).el));
     return ui().section(t('table'), wrap);
+  }
+
+  // Text Box: rectangle / rounded / oval around the text, with up to two pointer arms
+  function boxSection(txt) {
+    const shape = ui().select({
+      label: t('box_shape'), value: txt ? txt.box : textState.box,
+      options: [{ v: 'none', l: t('box_none') }, { v: 'rect', l: t('box_rect') }, { v: 'round', l: t('box_round') }, { v: 'ellipse', l: t('box_ellipse') }],
+      onChange: (v) => {
+        if (!txt) { textState.box = v; T.renderPanel(); return; }
+        OE.mutate((q) => { q.box = v; if (v !== 'none' && !q._boxInit) Object.assign(q, BOX_LOOK); if (v === 'none') q.arms = []; O.sync(q); });
+        OE.commit('text box'); T.renderPanel();
+      },
+    });
+    const kids = [shape.el];
+    if (txt && txt.box !== 'none') {
+      if (txt.box === 'round') kids.push(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: txt.boxR, onInput: (v) => OE.mutate((q) => { q.boxR = v; }), onChange: () => OE.commit('radius') }).el);
+      kids.push(ui().colorRow({ label: t('box_border'), checked: !!txt.bline, value: txt.bcol,
+        onToggle: (v) => { OE.mutate((q) => { q.bline = v; }); OE.commit('border'); },
+        onInput: (v) => OE.mutate((q) => { q.bcol = v; }), onChange: () => OE.commit('border') }).el);
+      kids.push(ui().slider({ label: t('box_border_w'), min: 0, max: 30, value: txt.bsw, onInput: (v) => OE.mutate((q) => { q.bsw = v; }), onChange: () => OE.commit('border') }).el);
+      const n = (txt.arms || []).length;
+      const addArm = () => {
+        OE.mutate((q) => {
+          const i = (q.arms || []).length;
+          q.arms = q.arms || [];
+          q.arms.push(i === 0 ? { a: [0.2, 1], b: [0.34, 1], t: [q.w * 0.12, q.h * 1.8] } : { a: [1, 0.3], b: [1, 0.5], t: [q.w * 1.3, q.h * 0.55] });
+        });
+        OE.commit('arm'); T.renderPanel();
+      };
+      kids.push(h('div', { class: 'btnrow' },
+        ui().btn({ icon: 'plus', label: t('box_add_arm'), cls: 'compact', disabled: n >= 2, onClick: addArm }),
+        ui().btn({ icon: 'trash', label: t('box_del_arm'), cls: 'compact', disabled: n === 0, onClick: () => { OE.mutate((q) => { q.arms.pop(); }); OE.commit('arm'); T.renderPanel(); } })));
+      kids.push(h('div', { class: 'hint' }, t('box_hint')));
+    }
+    return ui().section(t('text_box'), ...kids);
   }
 
   function textPanel(body) {
@@ -334,6 +375,7 @@
         value: txt.dir, onChange: (v) => { OE.mutate((q) => { q.dir = v; }); OE.commit('direction'); },
         items: [{ v: 'auto', label: 'Auto' }, { v: 'ltr', label: 'LTR' }, { v: 'rtl', label: 'RTL' }],
       });
+      body.appendChild(boxSection(txt));
       body.appendChild(ui().section(t('font'), fonts.el, size.el,
         h('div', { class: 'btnrow' }, tog('bold', 'bold', t('bold')), tog('italic', 'italic', t('italic')), tog('underline', 'underline', t('underline'))),
         al.el, h('div', { class: 'ptitle sub' }, t('direction')), dir.el,
@@ -349,6 +391,7 @@
       body.appendChild(ui().section(t('font'), fonts.el, size.el));
     } else {
       body.appendChild(h('div', { class: 'hint' }, t('text_hint')));
+      body.appendChild(boxSection(null));
       const rows = ui().num({ label: t('rows'), value: textState.th, min: 1, max: 20, onChange: (v) => { textState.th = v; } });
       const cols = ui().num({ label: t('cols'), value: textState.tw, min: 1, max: 12, onChange: (v) => { textState.tw = v; } });
       body.appendChild(ui().section(t('table'), ui().row(rows.el, cols.el), h('div', { class: 'applyrow' }, ui().btn({
@@ -446,6 +489,56 @@
     hover(pt, e) { PV.viewer.canvas.style.cursor = OE.hover(pt, e) || 'default'; },
     drawOverlay: (ctx, d, z) => OE.drawOverlay(ctx, d, z),
   });
+
+  // ======================= Draw + Text + Image = one tool with sections =======================
+  // The Text and Image tools stay as the implementation of their sections; only "Draw" is shown in the tool rail.
+  (function () {
+    const R = T.registry;
+    const impl = { draw: R.draw, text: R.text, image: R.image };
+    const SECTIONS = [['draw', 'brush', 'tool_draw'], ['text', 'text', 'tool_text'], ['image', 'image', 'tool_image']];
+    T.order = T.order.filter((id) => id !== 'text' && id !== 'image');
+    impl.text.parent = 'draw'; impl.image.parent = 'draw';
+    const cur = () => impl[merged.section] || impl.draw;
+    const setCursor = () => { if (PV.viewer && PV.viewer.canvas) PV.viewer.canvas.style.cursor = cur().cursor || 'crosshair'; };
+    const typeSection = (o) => (o.type === 'text' || o.type === 'table' ? 'text' : o.type === 'image' ? 'image' : 'draw');
+    function go(id, noRender) {
+      if (merged.section === id) return;
+      const old = cur();
+      if (old.deactivate) old.deactivate(false);
+      merged.section = id;
+      if (cur().activate) cur().activate(false);
+      setCursor();
+      if (!noRender) T.renderPanel();
+      PV.viewer.requestRender();
+    }
+    const merged = {
+      id: 'draw', icon: 'brush', title: 'tool_draw', section: 'draw',
+      get cursor() { return cur().cursor; },
+      // the section follows the selected object: a text goes to the Text section, a picture to Image, any shape to Draw
+      openSection(id, active) { if (active) go(id, true); else merged.section = id; },
+      syncSection() { const one = OE.single(); if (one) go(typeSection(one), true); },
+      activate(isNew) { if (isNew && !OE.single()) { /* keep the last section */ } this.syncSection(); const c = cur(); if (c.activate) c.activate(isNew); },
+      deactivate(isNew) { const c = cur(); if (c.deactivate) c.deactivate(isNew); },
+      panel(body) {
+        const bar = h('div', { class: 'subgrid secbar' }, SECTIONS.map(([id, icon, title]) => h('button', {
+          type: 'button', class: 'subbtn secbtn' + (merged.section === id ? ' on' : ''), title: t(title),
+          onclick: () => go(id),
+        }, ui().icon(icon, 20), h('span', null, t(title)))));
+        body.appendChild(bar);
+        cur().panel(body);
+      },
+      refresh() { const one = OE.single(); if (one) go(typeSection(one), true); T.renderPanel(); },
+      pointerDown: (...a) => (cur().pointerDown ? cur().pointerDown(...a) : false),
+      pointerMove: (...a) => { if (cur().pointerMove) cur().pointerMove(...a); },
+      pointerUp: (...a) => { if (cur().pointerUp) cur().pointerUp(...a); },
+      hover: (...a) => { if (cur().hover) cur().hover(...a); },
+      dblClick: (...a) => { if (cur().dblClick) cur().dblClick(...a); },
+      key: (...a) => (cur().key ? cur().key(...a) : false),
+      drawOverlay: (...a) => { if (cur().drawOverlay) cur().drawOverlay(...a); },
+    };
+    R.draw = merged;
+    T.sectionIs = (id) => PV.state.tool === 'draw' && merged.section === id;
+  })();
 
   // ======================= Color =======================
   const DEFAULT_COLORS = { fill: '#2f7df6', stroke: '#ffffff' };

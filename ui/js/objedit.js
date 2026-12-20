@@ -70,13 +70,18 @@
     const pv = O.pivot(o);
     const pw = O.apply(m, pv[0], pv[1]);
     pts.pivot = { x: pw[0], y: pw[1], cur: 'move' };
+    // text box pointer arms: two base points on the outline and the tip of each
+    if (o.type === 'text' && o.box && o.box !== 'none') (o.arms || []).forEach((arm, i) => {
+      const q = O.armPts(o, arm);
+      [['a', q.a], ['b', q.b], ['t', q.t]].forEach(([k, p]) => { const w = O.apply(m, p[0], p[1]); pts['arm' + i + k] = { x: w[0], y: w[1], cur: 'crosshair', arm: true }; });
+    });
     return pts;
   }
 
   function hitHandle(o, pt, z) {
     const hp = handlePoints(o, z);
     const tol = 9 / z;
-    const order = ['pivot', 'rot', 'nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w'];
+    const order = Object.keys(hp).filter((k) => hp[k].arm).concat(['pivot', 'rot', 'nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w']);
     if (o.type === 'text') order.splice(order.indexOf('n'), 1), order.splice(order.indexOf('s'), 1);
     for (const id of order) if (hp[id] && Math.hypot(pt.x - hp[id].x, pt.y - hp[id].y) <= tol) return { id, p: hp[id] };
     return null;
@@ -186,7 +191,8 @@
         if (one.w0 == null) { one.w0 = one.w; one.h0 = one.h; }
         const o0 = O.clone(one);
         const m0 = O.matrix(o0);
-        if (hh.id === 'pivot') OE.drag = { kind: 'pivot', o0, start: pt, p0w: O.apply(m0, ...O.pivot(o0)) };
+        if (hh.p.arm) OE.drag = { kind: 'arm', id: one.id, m0, arm: +hh.id.slice(3, -1), k: hh.id.slice(-1) };
+        else if (hh.id === 'pivot') OE.drag = { kind: 'pivot', o0, start: pt, p0w: O.apply(m0, ...O.pivot(o0)) };
         else if (hh.id === 'rot') {
           const pv = O.apply(m0, ...O.pivot(o0));
           OE.drag = { kind: 'rotate', o0, pv, a0: Math.atan2(pt.y - pv[1], pt.x - pv[0]) };
@@ -247,6 +253,13 @@
         o.x = s.x + dx; o.y = s.y + dy;
         if (s.pivot) o.pivot = [s.pivot[0] + dx, s.pivot[1] + dy];
       });
+    } else if (dr.kind === 'arm') {
+      const o = d.objects.find((q) => q.id === dr.id);
+      if (!o || !o.arms[dr.arm]) return;
+      const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
+      const arm = o.arms[dr.arm];
+      if (dr.k === 't') arm.t = [lx - o.x, ly - o.y];
+      else { const s = O.boxSnap(o, (lx - o.x) / (o.w || 1), (ly - o.y) / (o.h || 1)); arm[dr.k] = [s[0], s[1]]; }
     } else if (dr.kind === 'marquee') {
       dr.cur = pt;
     } else if (dr.kind === 'grotate') {
@@ -417,6 +430,13 @@
       const top = hp.n;
       ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(hp.rot.x, hp.rot.y); ctx.stroke();
       ctx.beginPath(); ctx.arc(hp.rot.x, hp.rot.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // text box arms: green control points joined by thin lines
+      Object.keys(hp).filter((k) => hp[k].arm).forEach((k) => {
+        const p = hp[k];
+        ctx.fillStyle = '#2ecc40'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5 * px;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      });
+      ctx.lineWidth = px;
       // pivot
       ctx.strokeStyle = '#ff9f1a'; ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(hp.pivot.x, hp.pivot.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -473,11 +493,11 @@
       }).el);
     }
     wrap.appendChild(ui().slider({ label: t('opacity'), min: 5, max: 100, value: Math.round(src.opacity * 100), unit: '%', onInput: (v) => set('opacity', v / 100, true), onChange: () => OE.commit('style') }).el);
+    wrap.appendChild(ui().slider({ label: t('blur'), min: 0, max: 30, value: src.blur, onInput: (v) => set('blur', v, true), onChange: () => OE.commit('style') }).el);
     wrap.appendChild(ui().check({ label: t('shadow'), value: src.shadow, onChange: (v) => set('shadow', v) }).el);
     wrap.appendChild(ui().slider({ label: t('shadow_blur'), min: 0, max: 60, value: src.shBlur, onInput: (v) => set('shBlur', v, true), onChange: () => OE.commit('style') }).el);
     wrap.appendChild(ui().slider({ label: t('shadow_x'), min: -40, max: 40, value: src.shDx, onInput: (v) => set('shDx', v, true), onChange: () => OE.commit('style') }).el);
     wrap.appendChild(ui().slider({ label: t('shadow_y'), min: -40, max: 40, value: src.shDy, onInput: (v) => set('shDy', v, true), onChange: () => OE.commit('style') }).el);
-    wrap.appendChild(ui().slider({ label: t('blur'), min: 0, max: 30, value: src.blur, onInput: (v) => set('blur', v, true), onChange: () => OE.commit('style') }).el);
     return ui().section(t('appearance'), wrap);
   };
 

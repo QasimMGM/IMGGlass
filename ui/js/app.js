@@ -307,7 +307,7 @@
   async function handleBlob(blob) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const canvas = await U.decodeToCanvas(bytes, blob.type || 'image/png');
-    if (state.cur && state.tool === 'image' && state.mode === 'view') await PV.insertImageCanvas(canvas);
+    if (state.cur && PV.tools.sectionIs('image') && state.mode === 'view') await PV.insertImageCanvas(canvas);
     else A.openCanvas(canvas, t('pasted_name'));
   }
   A.pasteFromClipboard = async () => {

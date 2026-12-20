@@ -8,6 +8,9 @@
   T.current = () => T.registry[PV.state.tool] || null;
 
   T.select = function (id) {
+    // 'text' and 'image' are sections of the Draw tool: opening them opens Draw on that section
+    const alias = T.registry[id];
+    if (alias && alias.parent) { const par = T.registry[alias.parent]; par.openSection(id, PV.state.tool === alias.parent); id = alias.parent; }
     if (id && !PV.state.cur) { PV.ui.toast(PV.t('open_first')); id = ''; }
     // coming from a full-page panel (e.g. image comparison): leave it and open the tool
     const fromPanel = !!id && PV.state.mode === 'panel' && PV.app && PV.app.setMode;
@@ -32,7 +35,7 @@
     const rail = document.getElementById('rail');
     rail.innerHTML = '';
     rail.classList.toggle('labels', !!PV.settings.data.labelsRail);
-    T.order.forEach((id) => {
+    T.order.filter((id) => !T.registry[id].parent).forEach((id) => {
       const tool = T.registry[id];
       rail.appendChild(h('button', {
         class: 'railbtn' + (PV.state.tool === id ? ' on' : ''), type: 'button', title: PV.t(tool.title),

@@ -69,6 +69,8 @@
     text: {
       text: '', font: 'Segoe UI', size: 32, bold: false, italic: false, underline: false, align: 'start', dir: 'auto',
       lh: 1.3, pad: 6, bgOn: false, bg: '#000000', fill: '#ffffff', strokeOn: false, stroke: '#000000', sw: 2,
+      // text box: 'none' | 'rect' | 'round' | 'ellipse', its border, and pointer arms (callouts) with base points on the outline
+      box: 'none', boxR: 24, bline: true, bcol: '#1a1a1a', bsw: 3, arms: [],
     },
     table: {
       rows: 3, cols: 3, cells: [['', '', ''], ['', '', ''], ['', '', '']], font: 'Segoe UI', size: 22, lh: 1.3, pad: 8,
@@ -93,11 +95,39 @@
   O.textDir = (o) => (o.dir === 'rtl' || (o.dir !== 'ltr' && RTL_RE.test(o.text || '')) ? 'rtl' : 'ltr');
   O.fontStr = (o) => `${o.italic ? 'italic ' : ''}${o.bold ? 'bold ' : ''}${o.size}px "${o.font}", "Segoe UI", Tahoma, Arial, sans-serif`;
 
+  // an oval text box keeps the words away from its curved sides
+  O.textInset = (o) => (o.box === 'ellipse' ? o.w * 0.13 : 0);
+
+  // ----- text box: outline point for a base position given as fractions of the box, and the arms in object space -----
+  O.boxSnap = (o, fx, fy) => {
+    const w = o.w, h = o.h;
+    let px = fx * w, py = fy * h;
+    if (o.box === 'ellipse') {
+      let dx = (px - w / 2) / (w / 2), dy = (py - h / 2) / (h / 2);
+      const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+      px = w / 2 + (w / 2) * dx; py = h / 2 + (h / 2) * dy;
+    } else {
+      px = U.clamp(px, 0, w); py = U.clamp(py, 0, h);
+      const dl = [px, w - px, py, h - py], m = Math.min(...dl), i = dl.indexOf(m);
+      if (i === 0) px = 0; else if (i === 1) px = w; else if (i === 2) py = 0; else py = h;
+    }
+    return [px / (w || 1), py / (h || 1), o.x + px, o.y + py];
+  };
+  O.armPts = (o, arm) => {
+    const a = O.boxSnap(o, arm.a[0], arm.a[1]), b = O.boxSnap(o, arm.b[0], arm.b[1]);
+    return { a: [a[2], a[3]], b: [b[2], b[3]], t: [o.x + arm.t[0], o.y + arm.t[1]] };
+  };
+  O.boxPath = (ctx, o) => {
+    if (o.box === 'ellipse') ctx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.abs(o.w / 2), Math.abs(o.h / 2), 0, 0, Math.PI * 2);
+    else if (o.box === 'round') ctx.roundRect(o.x, o.y, o.w, o.h, Math.min(o.boxR, o.w / 2, o.h / 2));
+    else ctx.rect(o.x, o.y, o.w, o.h);
+  };
+
   O.layoutText = (o, ctx) => {
     ctx = ctx || mctx;
     ctx.save();
     ctx.font = O.fontStr(o);
-    const maxW = Math.max(10, o.w - 2 * o.pad);
+    const maxW = Math.max(10, o.w - 2 * o.pad - 2 * O.textInset(o));
     const lines = [];
     const paras = String(o.text || '').split('\n');
     for (const para of paras) {
@@ -122,8 +152,9 @@
     }
     ctx.restore();
     const lh = o.size * o.lh;
-    o.h = Math.max(lh, lines.length * lh) + 2 * o.pad;
-    return { lines, lh };
+    const content = Math.max(lh, lines.length * lh);
+    o.h = (o.box === 'ellipse' ? content * 1.3 : content) + 2 * o.pad;
+    return { lines, lh, oy: (o.h - 2 * o.pad - lines.length * lh) / 2 };
   };
 
   // ---------- drawing ----------
@@ -308,9 +339,16 @@
   }
 
   function drawText(ctx, o) {
-    const { lines, lh } = O.layoutText(o, ctx);
+    const { lines, lh, oy } = O.layoutText(o, ctx);
     const dir = O.textDir(o);
-    if (o.bgOn) { ctx.fillStyle = o.bg; ctx.fillRect(o.x, o.y, o.w, o.h); }
+    if (o.box && o.box !== 'none') {
+      // box + arms: the outline is stroked twice as wide and the fill is painted over it, which leaves one clean outline around the whole shape
+      const arms = (o.arms || []).map((a) => O.armPts(o, a));
+      const shapes = () => { ctx.beginPath(); O.boxPath(ctx, o); arms.forEach((a) => { ctx.moveTo(a.a[0], a.a[1]); ctx.lineTo(a.t[0], a.t[1]); ctx.lineTo(a.b[0], a.b[1]); ctx.closePath(); }); };
+      ctx.setLineDash([]); ctx.lineJoin = 'round';
+      if (o.bline && o.bsw > 0) { shapes(); ctx.strokeStyle = o.bcol; ctx.lineWidth = o.bgOn ? o.bsw * 2 : o.bsw; ctx.stroke(); }
+      if (o.bgOn) { shapes(); ctx.fillStyle = o.bg; ctx.fill('nonzero'); }
+    } else if (o.bgOn) { ctx.fillStyle = o.bg; ctx.fillRect(o.x, o.y, o.w, o.h); }
     ctx.font = O.fontStr(o);
     ctx.direction = dir;
     ctx.textBaseline = 'middle';
@@ -318,7 +356,8 @@
     if (align === 'start') align = dir === 'rtl' ? 'right' : 'left';
     if (align === 'end') align = dir === 'rtl' ? 'left' : 'right';
     ctx.textAlign = align;
-    const x = align === 'center' ? o.x + o.w / 2 : align === 'right' ? o.x + o.w - o.pad : o.x + o.pad;
+    const ex = O.textInset(o);
+    const x = align === 'center' ? o.x + o.w / 2 : align === 'right' ? o.x + o.w - o.pad - ex : o.x + o.pad + ex;
     ctx.fillStyle = o.fill;
     ctx.strokeStyle = o.stroke;
     ctx.lineWidth = o.sw;
@@ -326,7 +365,7 @@
     ctx.setLineDash([]);
     if (o.editing) return;
     lines.forEach((ln, i) => {
-      const y = o.y + o.pad + lh * i + lh / 2;
+      const y = o.y + o.pad + oy + lh * i + lh / 2;
       if (o.strokeOn && o.sw > 0) ctx.strokeText(ln.text, x, y);
       ctx.fillText(ln.text, x, y);
       if (o.underline && ln.w > 0) {
@@ -574,7 +613,16 @@
       if (o.type === 'pen' && o.closed && o.fillOn) return lx >= o.x && ly >= o.y && lx <= o.x + o.w && ly <= o.y + o.h;
       return false;
     }
-    return lx >= o.x - tol && ly >= o.y - tol && lx <= o.x + o.w + tol && ly <= o.y + o.h + tol;
+    if (lx >= o.x - tol && ly >= o.y - tol && lx <= o.x + o.w + tol && ly <= o.y + o.h + tol) return true;
+    if (o.type === 'text' && o.box && o.box !== 'none' && o.arms && o.arms.length) {
+      const sg = (px, py, ax, ay, bx, by) => (px - bx) * (ay - by) - (ax - bx) * (py - by);
+      return o.arms.some((arm) => {
+        const q = O.armPts(o, arm);
+        const d1 = sg(lx, ly, q.a[0], q.a[1], q.t[0], q.t[1]), d2 = sg(lx, ly, q.t[0], q.t[1], q.b[0], q.b[1]), d3 = sg(lx, ly, q.b[0], q.b[1], q.a[0], q.a[1]);
+        return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+      });
+    }
+    return false;
   };
 
   PV.objs = O;
