@@ -21,7 +21,7 @@
   function place() {
     if (!cur) return;
     const d = doc(), o = cur.o, ta = cur.ta;
-    if (!d || !d.objects.includes(o) || PV.state.tool !== 'text') { setTimeout(() => finish(!!d && d.objects.includes(o)), 0); return; }
+    if (!d || !d.objects.includes(o) || !PV.tools.sectionIs('text')) { setTimeout(() => finish(!!d && d.objects.includes(o)), 0); return; }
     let x = o.x, y = o.y, w = o.w, hh = o.h;
     if (cur.cell) {
       const rh = O.rowH(o), cw = o.w / o.cols;

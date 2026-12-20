@@ -160,7 +160,7 @@
     ctx.restore();
     const lh = o.size * o.lh;
     const content = Math.max(lh, lines.length * lh);
-    o.h = (o.box === 'ellipse' ? content * 1.3 : content) + 2 * o.pad;
+    o.h = Math.max((o.box === 'ellipse' ? content * 1.3 : content) + 2 * o.pad, o.box && o.box !== 'none' ? (o.minH || 0) : 0);
     return { lines, lh, oy: (o.h - 2 * o.pad - lines.length * lh) / 2 };
   };
 

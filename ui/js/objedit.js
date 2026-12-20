@@ -84,7 +84,7 @@
     const hp = handlePoints(o, z);
     const tol = 9 / z;
     const order = Object.keys(hp).filter((k) => hp[k].arm).concat(['pivot', 'rot', 'nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w']);
-    if (o.type === 'text') order.splice(order.indexOf('n'), 1), order.splice(order.indexOf('s'), 1);
+    if (o.type === 'text' && !(o.box && o.box !== 'none')) order.splice(order.indexOf('n'), 1), order.splice(order.indexOf('s'), 1);
     for (const id of order) if (hp[id] && Math.hypot(pt.x - hp[id].x, pt.y - hp[id].y) <= tol) return { id, p: hp[id] };
     return null;
   }
@@ -174,8 +174,13 @@
       if (!O.hit(o, pt.x, pt.y, z)) continue;
       OE.setSel([o.id]);
       const want = o.type === 'text' || o.type === 'table' ? 'text' : o.type === 'image' ? 'image' : 'draw';
-      if (PV.state.tool !== want) { PV.tools.select(want); PV.bus.emit('objdblclick', o, pt); }
-      else PV.bus.emit('objdblclick', o, pt);
+      // Text / Image / Shape are sections of the Draw tool
+      const dt = PV.tools.registry.draw;
+      if (PV.state.tool !== 'draw' || dt.section !== want) {
+        dt.openSection(want, PV.state.tool === 'draw');
+        if (PV.state.tool !== 'draw') PV.tools.select('draw'); else PV.tools.renderPanel();
+      }
+      PV.bus.emit('objdblclick', o, pt);
       return true;
     }
     return false;
@@ -394,7 +399,7 @@
     Object.assign(o, O.clone(o0));
     O.scaleGeom(o, sx, sy);
     o.x = nx; o.y = ny; o.w = fw; o.h = fh;
-    if (o.type === 'text') o.size = o0.size;
+    if (o.type === 'text') { o.size = o0.size; if (o.box && o.box !== 'none' && dr.fy !== 0) o.minH = fh; }   // a text box keeps the height he drags it to
     o.pivot = null;
     O.sync(o);
     // keep the opposite anchor fixed in the image
@@ -453,7 +458,7 @@
       const s = 8 * px;
       ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2f7df6';
       HANDLES.forEach(([id]) => {
-        if (o.type === 'text' && (id === 'n' || id === 's')) return;
+        if (o.type === 'text' && (id === 'n' || id === 's') && !(o.box && o.box !== 'none')) return;
         const p = hp[id];
         ctx.beginPath(); ctx.rect(p.x - s / 2, p.y - s / 2, s, s); ctx.fill(); ctx.stroke();
       });
