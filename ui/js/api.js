@@ -44,12 +44,17 @@
 
     // Load an image file into a canvas
     async loadCanvas(path) {
+      const t0 = performance.now();
       const bytes = await A.readBytes(path);
+      const t1 = performance.now();
       const ext = U.extname(path);
       const special = await PV.codecs.decodeBytes(bytes, ext);
-      if (special) return { canvas: special, size: bytes.length };
-      const mime = U.MIME[ext] || 'image/png';
-      return { canvas: await U.decodeToCanvas(bytes, mime), size: bytes.length };
+      let canvas = special;
+      if (!canvas) canvas = await U.decodeToCanvas(bytes, U.MIME[ext] || 'image/png');
+      const t2 = performance.now();
+      const tm = { read: Math.round(t1 - t0), decode: Math.round(t2 - t1), mb: +(bytes.length / 1048576).toFixed(1), px: canvas.width + 'x' + canvas.height };
+      PV.lastTiming = tm;
+      return { canvas, size: bytes.length, timing: tm };
     },
 
     // ---- standard folders ----

@@ -22,6 +22,17 @@
       this.history = [];
       this.hi = -1;
       this.commit('open', true);
+      const fix = () => setTimeout(() => this._lazyOpen(), 40);
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fix); else fix();
+    }
+
+    // The first history step shares the freshly opened pixels; its private copy is made a moment later,
+    // after the picture is on screen (opening a big photo no longer waits for a full-size copy).
+    _lazyOpen() {
+      const first = this.history[0];
+      if (!first || first.canvas !== this.base || this._lazyDone) return;
+      this._lazyDone = true;
+      first.canvas = U.copyCanvas(this.base);
     }
 
     get w() { return this.base.width; }
@@ -30,11 +41,13 @@
     snapshot() { return { canvas: U.copyCanvas(this.base), objects: O.cloneAll(this.objects), mask: this.mask || null }; }
 
     commit(label, initial, shareWithPrevious) {
+      if (!initial) this._lazyOpen();
       if (!initial && !shareWithPrevious) this.dirty = true;
       this.history.length = this.hi + 1;
       const prev = this.history[this.hi];
       // selection-only steps reuse the pixels/objects of the previous step (history entries are never modified)
-      const snap = shareWithPrevious && prev ? { canvas: prev.canvas, objects: prev.objects, mask: this.mask || null } : this.snapshot();
+      const snap = shareWithPrevious && prev ? { canvas: prev.canvas, objects: prev.objects, mask: this.mask || null }
+        : initial ? { canvas: this.base, objects: O.cloneAll(this.objects), mask: this.mask || null, lazy: true } : this.snapshot();
       this.history.push(Object.assign({ label }, snap));
       this.hi = this.history.length - 1;
       const total = () => { const seen = new Set(); let n = 0; this.history.forEach((s) => { if (!seen.has(s.canvas)) { seen.add(s.canvas); n += s.canvas.width * s.canvas.height; } }); return n; };
@@ -56,6 +69,7 @@
     canRedo() { return this.hi < this.history.length - 1; }
 
     restore(i) {
+      this._lazyOpen();
       const s = this.history[i];
       const old = this.history[this.hi];
       this.hi = i;

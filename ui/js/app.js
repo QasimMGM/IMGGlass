@@ -50,14 +50,21 @@
       const f = state.folder;
       if (!f || state.mode !== 'view' || f.files.length < 2 || f.index < 0) return;
       const n = f.files.length;
-      const want = [f.files[(f.index + (dir || 1) + n) % n], f.files[(f.index - (dir || 1) + n) % n]].filter((p) => p && p !== f.files[f.index]);
+      const dd = dir || 1;
+      const at = (k) => f.files[(((f.index + k) % n) + n) % n];
+      // two pictures ahead in the direction of travel, one behind
+      const want = [at(dd), at(2 * dd), at(-dd)].filter((p, i, a) => p && p !== f.files[f.index] && a.indexOf(p) === i);
       const keep = new Set(want.map((p) => p.toLowerCase()));
       for (const k of [...pre.keys()]) if (!keep.has(k)) pre.delete(k);
+      // one after another (nearest first) so a fast key press is not delayed by decoding far-away pictures
+      let chain = Promise.resolve();
       want.forEach((p) => {
         const k = p.toLowerCase();
         if (pre.has(k) || A.docByPath(p) || PV.codecs.isSpecial(U.extname(p))) return;
-        pre.set(k, PV.api.loadCanvas(p));
-        pre.get(k).catch(() => pre.delete(k));
+        const job = chain.then(() => (pre.get(k) === job ? PV.api.loadCanvas(p) : Promise.reject(new Error('cancelled'))));
+        pre.set(k, job);
+        job.catch(() => pre.delete(k));
+        chain = job.catch(() => null);
       });
     }, 250);
   };
@@ -67,7 +74,9 @@
     const ex = A.docByPath(path);
     if (ex && !opts.replace) { A.switchDoc(ex); A.setMode('view'); return ex; }
     try {
-      const { canvas, size } = await takePreloaded(path);
+      const tOpen = performance.now();
+      const { canvas, size, timing } = await takePreloaded(path);
+      const tWait = Math.round(performance.now() - tOpen);
       const d = new PV.Doc({ canvas, name: U.basename(path), path, fileSize: size });
       if (opts.replace && state.cur) {
         const i = state.docs.indexOf(state.cur);
@@ -76,6 +85,11 @@
       await loadFolder(path);
       A.switchDoc(d);
       A.setMode('view');
+      if (PV.settings.data.timingLog && timing) {
+        const msg = t('timing_msg', timing.read, timing.decode, tWait, Math.round(performance.now() - tOpen), timing.mb, timing.px);
+        console.log('[IMGGlass timing]', msg);
+        PV.ui.toast(msg);
+      }
       return d;
     } catch (e) {
       PV.ui.message(t('cannot_open_image', U.basename(path)) + '\n' + String(e.message || e));

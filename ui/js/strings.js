@@ -876,4 +876,6 @@ PV.i18n.add({
   "sec_shape": ["شكل", "Shape"],
   "removed_from_favorites": ["أُزيلت من المفضلة", "Removed from favorites"],
   "remove_from_favorites": ["إزالة من المفضلة", "Remove from favorites"],
+  "timing_log": ["سجل قياس سرعة فتح الصور (للتشخيص)", "Image opening timing log (diagnostics)"],
+  "timing_msg": ["قراءة {0} مللي · فك ترميز {1} مللي · انتظار {2} مللي · الإجمالي {3} مللي · {4} ميغابايت · {5}", "read {0} ms · decode {1} ms · wait {2} ms · total {3} ms · {4} MB · {5}"],
 });
