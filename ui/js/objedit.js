@@ -143,10 +143,10 @@
     return { x0, x1, y0, y1, sym };
   }
 
-  OE.hover = (pt, e) => {
+  OE.hover = (pt, e, opts) => {
     const d = doc();
-    // over a selected object (and no handle) the pointer becomes the move cursor
-    const overSel = () => OE.selected().some((q) => O.hit(q, pt.x, pt.y, d.zoom));
+    // over a selected object (and no handle) the pointer becomes the move cursor (not while a drawing tool is active: opts.onlyHandles)
+    const overSel = () => !(opts && opts.onlyHandles) && OE.selected().some((q) => O.hit(q, pt.x, pt.y, d.zoom));
     if (OE.selected().length > 1) {
       const hh = hitGroupHandle(pt, d.zoom);
       if (!hh) return overSel() ? 'move' : null;

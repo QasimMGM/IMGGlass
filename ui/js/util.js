@@ -182,6 +182,12 @@ window.PV = window.PV || {};
     else if (e.code === 'AltRight') altGr = false;
   }, true);
   window.addEventListener('blur', () => { realCtrl = false; altGr = false; });
+  // with some layouts (Arabic) the system does not report Alt at all while AltGr is held: report it from the tracked key
+  [MouseEvent.prototype, KeyboardEvent.prototype].forEach((P) => {
+    const ga = Object.getOwnPropertyDescriptor(P, 'altKey');
+    if (!ga || !ga.get) return;
+    Object.defineProperty(P, 'altKey', { configurable: true, get() { return ga.get.call(this) || altGr; } });
+  });
   [MouseEvent.prototype, KeyboardEvent.prototype].forEach((P) => {
     const g = Object.getOwnPropertyDescriptor(P, 'ctrlKey');
     if (!g || !g.get) return;

@@ -248,7 +248,7 @@
       if (creating) finishCreate();
     },
     hover(pt, e) {
-      const c = OE.hover(pt, e);
+      const c = OE.hover(pt, e, { onlyHandles: draw.sub !== 'select' });
       PV.viewer.canvas.style.cursor = c || (draw.sub === 'select' ? 'default' : 'crosshair');
       if (pen.obj) { pen.cursor = pt; PV.viewer.requestRender(); }
     },
