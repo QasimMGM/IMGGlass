@@ -520,9 +520,9 @@
       pointerDown: (...a) => (cur().pointerDown ? cur().pointerDown(...a) : false),
       pointerMove: (...a) => { if (cur().pointerMove) cur().pointerMove(...a); },
       pointerUp: (...a) => { if (cur().pointerUp) cur().pointerUp(...a); },
-      hover: (...a) => { if (cur().hover) cur().hover(...a); },
+      hover: (...a) => (cur().hover ? cur().hover(...a) : null),
       dblClick: (...a) => { if (cur().dblClick) cur().dblClick(...a); },
-      key: (...a) => (cur().key ? cur().key(...a) : false),
+      key: (...a) => (OE.nudgeKey(a[0]) || (cur().key ? cur().key(...a) : false)),
       drawOverlay: (...a) => { if (cur().drawOverlay) cur().drawOverlay(...a); },
     };
     R.draw = merged;

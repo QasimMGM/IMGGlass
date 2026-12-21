@@ -145,19 +145,33 @@
 
   OE.hover = (pt, e) => {
     const d = doc();
+    // over a selected object (and no handle) the pointer becomes the move cursor
+    const overSel = () => OE.selected().some((q) => O.hit(q, pt.x, pt.y, d.zoom));
     if (OE.selected().length > 1) {
       const hh = hitGroupHandle(pt, d.zoom);
-      if (!hh) return null;
+      if (!hh) return overSel() ? 'move' : null;
       if (e && e.altKey && ['n', 's', 'e', 'w'].includes(hh.id)) return hh.id === 'n' || hh.id === 's' ? SKEW_H_CUR : SKEW_V_CUR;
       return hh.p.cur;
     }
     const o = OE.single();
     if (!o) return null;
     const hh = hitHandle(o, pt, d.zoom);
-    if (!hh) return null;
+    if (!hh) return overSel() ? 'move' : null;
     if (hh.id === 'rot') return ROT_CUR;
     if (e && e.altKey && ['n', 's', 'e', 'w'].includes(hh.id)) return hh.id === 'n' || hh.id === 's' ? SKEW_H_CUR : SKEW_V_CUR;
     return hh.p.cur;
+  };
+
+  // arrow keys move the selected objects by 1 px (Shift: 10 px); returns true when it handled the key
+  OE.nudgeKey = (e) => {
+    const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    const d = doc();
+    if (!k || !d || !OE.selected().length || e.ctrlKey || e.altKey) return false;
+    const st = e.shiftKey ? 10 : 1;
+    OE.selected().forEach((o) => { o.x += k[0] * st; o.y += k[1] * st; if (o.pivot) o.pivot = [o.pivot[0] + k[0] * st, o.pivot[1] + k[1] * st]; O.sync(o); });
+    d.commit('move');
+    PV.bus.emit('objupdated'); PV.viewer.requestRender();
+    return true;
   };
 
   // double click: reset the pivot, or jump to the tool that owns the object under the cursor

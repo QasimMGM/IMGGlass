@@ -168,4 +168,28 @@ window.PV = window.PV || {};
   };
 
   PV.util = U;
+
+  // On many keyboards (Arabic included) the right Alt key is "AltGr", which the system reports as Ctrl + Alt.
+  // Report it as a plain Alt so it never acts like Ctrl (symmetric resize, copy-drag, shortcuts ...).
+  // Windows sends AltGr as a fake "ControlLeft" key-down immediately followed by "AltRight": track the real keys so that fake Ctrl is ignored
+  let realCtrl = false, ctrlAt = 0, altGr = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'ControlLeft' || e.code === 'ControlRight') { realCtrl = true; ctrlAt = e.timeStamp; }
+    else if (e.code === 'AltRight') { if (realCtrl && e.timeStamp - ctrlAt < 20) realCtrl = false; altGr = true; }
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'ControlLeft' || e.code === 'ControlRight') realCtrl = false;
+    else if (e.code === 'AltRight') altGr = false;
+  }, true);
+  window.addEventListener('blur', () => { realCtrl = false; altGr = false; });
+  [MouseEvent.prototype, KeyboardEvent.prototype].forEach((P) => {
+    const g = Object.getOwnPropertyDescriptor(P, 'ctrlKey');
+    if (!g || !g.get) return;
+    Object.defineProperty(P, 'ctrlKey', { configurable: true, get() {
+      const v = g.get.call(this);
+      if (!v) return false;
+      if (this.getModifierState && this.getModifierState('AltGraph')) return false;
+      return !(altGr && !realCtrl);
+    } });
+  });
 })();
