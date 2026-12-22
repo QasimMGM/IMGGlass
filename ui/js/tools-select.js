@@ -483,7 +483,7 @@
       if (!isFill()) {
         body.appendChild(ui().section(t('source'),
           ui().check({ label: t('aligned'), value: patch.aligned, onChange: (v) => { patch.aligned = v; } }).el,
-          h('div', { class: 'btnrow' }, ui().btn({ icon: 'eyedrop', label: t('set_source'), onClick: () => { patch.setSrc = true; PV.ui.toast(t('click_source')); } })),
+          h('div', { class: 'btnrow' }, ui().btn({ icon: 'eyedrop', label: t('set_source'), onClick: () => { patch.setSrc = true; PV.ui.toast(t('click_source')); } }), T.restoreBtn('compact tight')),
           h('div', { class: 'hint' }, patch.src ? t('source_set') : t('source_not_set'))));
       } else {
         const d = doc();

@@ -99,5 +99,5 @@
   };
 
   PV.settings = S;
-  PV.state = { docs: [], cur: null, mode: 'view', tool: '', colors: { fill: '#2f7df6', stroke: '#ffffff' }, style: null };
+  PV.state = { docs: [], cur: null, mode: 'view', tool: '', colors: { fill: '#ffffff', stroke: '#000000' }, style: null };
 })();

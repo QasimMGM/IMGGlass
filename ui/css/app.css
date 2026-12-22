@@ -393,6 +393,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .refdot.on { background: var(--accent); border-color: var(--accent); }
 .repeatrow { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: end; margin-bottom: 4px; }
 .repeatrow .field { margin: 4px 0; }
+.repeatrow3 { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; align-items: end; margin-bottom: 4px; }
+.repeatrow3 .field { margin: 4px 0; }
 .ptitle.sub2 { font-size: 12px; color: var(--muted); margin: 8px 0 2px; }
 .tabsmall.tabsrow { display: flex; gap: 3px; font-size: 13px; }
 .tabsmall.tabsrow .tabbtn { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -487,6 +489,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .exprev { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin: 8px 0; position: relative; }
 .exprev .mergeprev { max-width: 96%; max-height: 96%; object-fit: contain; }
 .exprev .hint { position: absolute; }
+.exprev.zoomed { cursor: grab; }
+.exprev.panning { cursor: grabbing; }
 .limg.sel { background: var(--hover); }
 .limg { cursor: pointer; }
 .exleft .btnrow .btn { padding: 0 8px; font-size: 12.5px; white-space: nowrap; }

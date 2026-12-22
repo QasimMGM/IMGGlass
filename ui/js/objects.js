@@ -9,7 +9,7 @@
     'Comic Sans MS', 'Traditional Arabic', 'Simplified Arabic', 'Arabic Typesetting'];
 
   O.styleDefaults = () => ({
-    fill: '#2f7df6', stroke: '#ffffff', sw: 3, fillOn: true, strokeOn: true, dash: 'solid', opacity: 1,
+    fill: '#ffffff', stroke: '#000000', sw: 3, fillOn: true, strokeOn: true, dash: 'solid', opacity: 1,
     shadow: false, shBlur: 8, shDx: 3, shDy: 3, shColor: '#000000', blur: 0,
     gradient: false, g2: '#ff5a5f', gAngle: 0, gType: 'linear', gstops: null,
   });

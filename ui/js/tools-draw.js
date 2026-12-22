@@ -530,12 +530,19 @@
   })();
 
   // ======================= Color =======================
-  const DEFAULT_COLORS = { fill: '#2f7df6', stroke: '#ffffff' };
+  const DEFAULT_COLORS = { fill: '#ffffff', stroke: '#000000' };
   const PALETTE = ['#000000', '#ffffff', '#e5484d', '#f76b15', '#ffd43b', '#30a46c', '#12a594', '#2f7df6', '#6e56cf', '#e93d82', '#8b8d98', '#7c4a2d'];
 
+  let gradSync = null; // set by the colour panel: shows "solid colour" when a solid fill is chosen
   function applyColor(k, v, live) {
     st()[k] = v;
-    OE.mutate((o) => { if (k === 'fill' && LINEISH.includes(o.type)) { o.stroke = v; } else o[k] = v; });
+    // choosing a solid fill colour for a gradient shape turns it into a solid-colour shape
+    const toSolid = k === 'fill' && st().gradient;
+    if (toSolid) { st().gradient = false; if (gradSync) gradSync(); }
+    OE.mutate((o) => {
+      if (k === 'fill' && LINEISH.includes(o.type)) { o.stroke = v; } else o[k] = v;
+      if (toSolid || (k === 'fill' && o.gradient && !LINEISH.includes(o.type))) o.gradient = false;
+    });
     if (!live) OE.commit('color');
     PV.bus.emit('colorschanged');
   }
@@ -718,6 +725,7 @@
       const gstops = () => { if (!s.gstops) s.gstops = [{ p: 0, c: s.fill, a: 1, m: 0.5 }, { p: 1, c: s.g2, a: 1, m: 0.5 }]; return s.gstops; };
       const push = (commit) => { OE.mutate((o) => { o.gradient = true; copyGrad(o); }); if (commit) OE.commit('gradient'); };
       const gBox = h('div', { style: { display: s.gradient ? '' : 'none' } }, gradEditor({ s, gstops, push }));
+      gradSync = () => { gMode.set('solid'); gBox.style.display = 'none'; };
       body.appendChild(ui().section(t('fill_type'), gMode.el, gBox));
       body.appendChild(h('div', { class: 'hint' }, t('color_tool_hint')));
     },

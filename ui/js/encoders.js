@@ -320,9 +320,10 @@
   E.opaque = (fmtId, o) => fmtId === 'jpg' || fmtId === 'jpeg' || fmtId === 'pdf' || (fmtId === 'bmp' && o.bmpBits === 24);
   // picture effects of the output options, in this order: remove a colour (PNG), then fill the background.
   // forPreview: also fill for formats that always need a background (their encoders do it themselves)
+  E.alphaFormats = ['png', 'gif', 'webp', 'tiff', 'ico'];
   E.prepare = (canvas, fmtId, o, forPreview) => {
     let c = canvas;
-    if (fmtId === 'png' && o.pngRemove) c = E.colorToAlpha(c, o.pngColor, o.pngTol, o.pngEdge);
+    if (E.alphaFormats.includes(fmtId) && o.pngRemove) c = E.colorToAlpha(c, o.pngColor, o.pngTol, o.pngEdge);
     if (o.bgOn || (forPreview && E.opaque(fmtId, o))) c = U.flattenOn(c, o.bg);
     return c;
   };

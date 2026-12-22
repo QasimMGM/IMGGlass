@@ -578,28 +578,28 @@
   };
 
   // ---------- repeat: copies in a row / column / around the pivot ----------
-  const rep = { hc: 3, hs: 20, vc: 3, vs: 20, rc: 6, ra: 60, keep: false };
-  OE.repeat = (kind) => {
+  const rep = { kind: 'h', count: 3, gap: 20, ang: 60, keep: false };
+  OE.repeat = (kind = rep.kind) => {
     const d = doc();
     const sel = OE.selected();
     if (!sel.length) return;
     const ids = [];
     sel.forEach((o0) => {
       const bb = O.aabb(o0);
-      const n = Math.max(1, Math.round(kind === 'h' ? rep.hc : kind === 'v' ? rep.vc : rep.rc));
+      const n = Math.max(1, Math.round(rep.count));
       for (let i = 1; i <= n; i++) {
         const c = O.clone(o0); c.id = U.uid();
         if (kind === 'h' || kind === 'v') {
-          const dx = kind === 'h' ? i * (bb.w + rep.hs) : 0, dy = kind === 'v' ? i * (bb.h + rep.vs) : 0;
+          const dx = kind === 'h' ? i * (bb.w + rep.gap) : 0, dy = kind === 'v' ? i * (bb.h + rep.gap) : 0;
           c.x += dx; c.y += dy; if (c.pivot) c.pivot = [c.pivot[0] + dx, c.pivot[1] + dy];
           O.sync(c);
         } else {
-          const a = U.rad(rep.ra * i);
+          const a = U.rad(rep.ang * i);
           if (rep.keep) {
             const P = O.apply(O.matrix(o0), ...O.pivot(o0)), C = centerOf(o0);
             const vx = C[0] - P[0], vy = C[1] - P[1];
             setCenter(c, P[0] + vx * Math.cos(a) - vy * Math.sin(a), P[1] + vx * Math.sin(a) + vy * Math.cos(a));
-          } else { c.rot = Math.round((((c.rot || 0) + rep.ra * i) % 360) * 10) / 10; O.sync(c); }
+          } else { c.rot = Math.round((((c.rot || 0) + rep.ang * i) % 360) * 10) / 10; O.sync(c); }
         }
         d.objects.push(c); ids.push(c.id);
       }
@@ -609,17 +609,26 @@
   };
   const withTip = (el, key) => { el.title = t(key); return el; };
   const repeatBlock = () => {
-    const apply = (k) => ui().btn({ label: t('repeat_apply'), icon: 'copy', onClick: () => OE.repeat(k) });
-    return h('div', null,
-      h('div', { class: 'ptitle sub' }, t('repeat')),
-      h('div', { class: 'ptitle sub2' }, t('repeat_h')),
-      h('div', { class: 'repeatrow' }, ui().calc({ label: t('repeat_count'), value: rep.hc, min: 1, max: 500, onChange: (v) => { rep.hc = v; } }).el, withTip(ui().calc({ label: t('repeat_gap'), value: rep.hs, onChange: (v) => { rep.hs = v; } }).el, 'repeat_gap_tip'), apply('h')),
-      h('div', { class: 'ptitle sub2' }, t('repeat_v')),
-      h('div', { class: 'repeatrow' }, ui().calc({ label: t('repeat_count'), value: rep.vc, min: 1, max: 500, onChange: (v) => { rep.vc = v; } }).el, withTip(ui().calc({ label: t('repeat_gap'), value: rep.vs, onChange: (v) => { rep.vs = v; } }).el, 'repeat_gap_tip'), apply('v')),
-      h('div', { class: 'ptitle sub2' }, t('repeat_rotate')),
-      ui().check({ label: t('repeat_rot'), value: !rep.keep, onChange: (v) => { rep.keep = !v; } }).el,
-      h('div', { class: 'repeatrow' }, ui().calc({ label: t('repeat_count'), value: rep.rc, min: 1, max: 500, onChange: (v) => { rep.rc = v; } }).el, withTip(ui().calc({ label: t('repeat_angle'), value: rep.ra, onChange: (v) => { rep.ra = v; } }).el, 'repeat_angle_tip'), apply('r')),
-      h('div', { class: 'hint' }, t('repeat_hint')));
+    const box = h('div');
+    const build = () => {
+      const circ = rep.kind === 'r';
+      box.innerHTML = '';
+      const kind = ui().select({ label: t('repeat_kind'), value: rep.kind, options: [{ v: 'h', l: t('repeat_k_h') }, { v: 'v', l: t('repeat_k_v') }, { v: 'r', l: t('repeat_k_r') }], onChange: (v) => { rep.kind = v; build(); } });
+      const cnt = ui().calc({ label: t('repeat_count'), value: rep.count, min: 1, max: 500, onChange: (v) => { rep.count = v; } });
+      const gap = circ
+        ? withTip(ui().calc({ label: t('repeat_angle'), value: rep.ang, onChange: (v) => { rep.ang = v; } }).el, 'repeat_angle_tip')
+        : withTip(ui().calc({ label: t('repeat_gap'), value: rep.gap, onChange: (v) => { rep.gap = v; } }).el, 'repeat_gap_tip');
+      const rot = ui().check({ label: t('repeat_rot'), value: !rep.keep, onChange: (v) => { rep.keep = !v; } });
+      rot.el.style.opacity = circ ? '' : '0.45'; rot.el.style.pointerEvents = circ ? '' : 'none';
+      box.appendChild(h('div', { class: 'repeatrow3' }, kind.el, cnt.el, gap));
+      box.appendChild(rot.el);
+      box.appendChild(h('div', { class: 'btnrow' },
+        ui().btn({ label: t('repeat_apply'), icon: 'copy', onClick: () => OE.repeat() }),
+        ui().btn({ label: t('undo'), icon: 'undo', onClick: () => { const d = doc(); if (d && d.canUndo()) { d.undo(); PV.viewer.requestRender(); } } })));
+      if (circ) box.appendChild(h('div', { class: 'hint' }, t('repeat_hint')));
+    };
+    build();
+    return h('div', null, h('div', { class: 'ptitle sub' }, t('repeat')), box);
   };
 
   OE.arrangePanel = (opts = {}) => {

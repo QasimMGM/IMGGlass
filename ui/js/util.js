@@ -172,16 +172,19 @@ window.PV = window.PV || {};
   // On many keyboards (Arabic included) the right Alt key is "AltGr", which the system reports as Ctrl + Alt.
   // Report it as a plain Alt so it never acts like Ctrl (symmetric resize, copy-drag, shortcuts ...).
   // Windows sends AltGr as a fake "ControlLeft" key-down immediately followed by "AltRight": track the real keys so that fake Ctrl is ignored
-  let realCtrl = false, ctrlAt = 0, altGr = false;
+  // the fake Ctrl of AltGr is always the LEFT one, so a held right Ctrl is always real
+  let realCtrl = false, ctrlAt = 0, altGr = false, ctrlR = false;
   window.addEventListener('keydown', (e) => {
+    if (e.code === 'ControlRight') ctrlR = true;
     if (e.code === 'ControlLeft' || e.code === 'ControlRight') { realCtrl = true; ctrlAt = e.timeStamp; }
     else if (e.code === 'AltRight') { if (realCtrl && e.timeStamp - ctrlAt < 20) realCtrl = false; altGr = true; }
   }, true);
   window.addEventListener('keyup', (e) => {
+    if (e.code === 'ControlRight') ctrlR = false;
     if (e.code === 'ControlLeft' || e.code === 'ControlRight') realCtrl = false;
     else if (e.code === 'AltRight') altGr = false;
   }, true);
-  window.addEventListener('blur', () => { realCtrl = false; altGr = false; });
+  window.addEventListener('blur', () => { realCtrl = false; altGr = false; ctrlR = false; });
   // with some layouts (Arabic) the system does not report Alt at all while AltGr is held: report it from the tracked key
   [MouseEvent.prototype, KeyboardEvent.prototype].forEach((P) => {
     const ga = Object.getOwnPropertyDescriptor(P, 'altKey');
@@ -194,6 +197,7 @@ window.PV = window.PV || {};
     Object.defineProperty(P, 'ctrlKey', { configurable: true, get() {
       const v = g.get.call(this);
       if (!v) return false;
+      if (ctrlR) return true;
       if (this.getModifierState && this.getModifierState('AltGraph')) return false;
       return !(altGr && !realCtrl);
     } });

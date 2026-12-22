@@ -35,12 +35,6 @@
         box.appendChild(ui().slider({ label: t('quality'), min: 1, max: 100, value: o.quality, unit: '%', onInput: (v) => { o.quality = v; changed(); } }).el);
       } else if (f === 'png') {
         box.appendChild(h('div', { class: 'hint' }, t('png_hint')));
-        const tol = ui().slider({ label: t('tolerance'), min: 0, max: 60, value: o.pngTol, unit: '%', onInput: (v) => { o.pngTol = v; changed(); } }).el;
-        const edge = ui().check({ label: t('from_edges'), value: !!o.pngEdge, onChange: (v) => { o.pngEdge = v; changed(); } }).el;
-        tol.style.display = edge.style.display = o.pngRemove ? '' : 'none';
-        box.appendChild(ui().colorRow({ label: t('png_remove_color'), checked: o.pngRemove, value: o.pngColor, onToggle: (v) => { o.pngRemove = v; tol.style.display = edge.style.display = v ? '' : 'none'; changed(); }, onInput: (v) => { o.pngColor = v; changed(); } }).el);
-        box.appendChild(edge);
-        box.appendChild(tol);
       } else if (f === 'bmp') box.appendChild(ui().select({ label: t('bit_depth'), value: o.bmpBits, options: [{ v: 24, l: '24 bit' }, { v: 32, l: '32 bit (' + t('with_alpha') + ')' }], onChange: (v) => { o.bmpBits = +v; build(); changed(); } }).el);
       else if (f === 'gif') {
         box.appendChild(ui().slider({ label: t('colors'), min: 2, max: 256, value: o.gifColors, onInput: (v) => { o.gifColors = v; changed(); } }).el);
@@ -66,6 +60,14 @@
         box.appendChild(ui().select({ label: t('orientation'), value: o.pdfOrient, options: [{ v: 'auto', l: t('auto') }, { v: 'portrait', l: t('portrait') }, { v: 'landscape', l: t('landscape') }], onChange: (v) => { o.pdfOrient = v; changed(); } }).el);
         box.appendChild(ui().slider({ label: t('margin_mm'), min: 0, max: 40, value: o.pdfMargin, unit: 'mm', onInput: (v) => { o.pdfMargin = v; changed(); } }).el);
         box.appendChild(ui().slider({ label: t('quality'), min: 40, max: 100, value: o.quality, unit: '%', onInput: (v) => { o.quality = v; changed(); } }).el);
+      }
+      if (PV.enc.alphaFormats.includes(f)) {
+        const tol = ui().slider({ label: t('tolerance'), min: 0, max: 60, value: o.pngTol, unit: '%', onInput: (v) => { o.pngTol = v; changed(); } }).el;
+        const edge = ui().check({ label: t('from_edges'), value: !!o.pngEdge, onChange: (v) => { o.pngEdge = v; changed(); } }).el;
+        tol.style.display = edge.style.display = o.pngRemove ? '' : 'none';
+        box.appendChild(ui().colorRow({ label: t('png_remove_color'), checked: o.pngRemove, value: o.pngColor, onToggle: (v) => { o.pngRemove = v; tol.style.display = edge.style.display = v ? '' : 'none'; changed(); }, onInput: (v) => { o.pngColor = v; changed(); } }).el);
+        box.appendChild(edge);
+        box.appendChild(tol);
       }
     };
     const fmtSel = ui().select({
@@ -222,19 +224,22 @@
   // ---------- merge ----------
   X.layoutMerge = (dims, o) => {
     const n = dims.length;
-    let cols = o.layout === 'vertical' ? 1 : o.layout === 'horizontal' ? n : Math.max(1, Math.min(o.cols, n));
-    let rows = o.layout === 'vertical' ? n : o.layout === 'horizontal' ? 1 : Math.max(Math.ceil(n / cols), o.rows || 1);
-    if (o.layout === 'grid' && cols * rows < n) rows = Math.ceil(n / cols);
+    // vertical: `count` columns, each filled from top to bottom; horizontal: `count` rows, each filled from left to right
+    const cnt = Math.max(1, Math.min(Math.round(o.count) || 1, n));
+    const vert = o.layout === 'vertical';
+    const cols = vert ? cnt : Math.ceil(n / cnt);
+    const rows = vert ? Math.ceil(n / cnt) : cnt;
+    const pos = (i) => (vert ? { cx: Math.floor(i / rows), cy: i % rows } : { cx: i % cols, cy: Math.floor(i / cols) });
     const maxW = Math.max(...dims.map((d) => d.w)), maxH = Math.max(...dims.map((d) => d.h));
     const cell = dims.map((d) => (o.size === 'original' ? { w: d.w, h: d.h } : o.size === 'equal' ? { w: maxW, h: maxH } : { w: o.cw, h: o.ch }));
     const colW = new Array(cols).fill(0), rowH = new Array(rows).fill(0);
-    cell.forEach((c, i) => { const cx = i % cols, cy = Math.floor(i / cols); colW[cx] = Math.max(colW[cx], c.w); rowH[cy] = Math.max(rowH[cy], c.h); });
+    cell.forEach((c, i) => { const { cx, cy } = pos(i); colW[cx] = Math.max(colW[cx], c.w); rowH[cy] = Math.max(rowH[cy], c.h); });
     const xs = [], ys = [];
     let x = o.margin, y = o.margin;
     colW.forEach((w) => { xs.push(x); x += w + o.gap; });
     rowH.forEach((hh) => { ys.push(y); y += hh + o.gap; });
     const W = x - o.gap + o.margin, H = y - o.gap + o.margin;
-    const cells = cell.map((c, i) => { const cx = i % cols, cy = Math.floor(i / cols); return { x: xs[cx], y: ys[cy], w: colW[cx], h: rowH[cy], cw: c.w, ch: c.h }; });
+    const cells = cell.map((c, i) => { const { cx, cy } = pos(i); return { x: xs[cx], y: ys[cy], w: colW[cx], h: rowH[cy], cw: c.w, ch: c.h }; });
     return { W, H, cells };
   };
 
@@ -257,6 +262,34 @@
     });
   };
 
+  // mouse wheel = zoom around the pointer, drag = move, double click = back to the whole picture
+  X.zoomPan = (box, cv) => {
+    const v = { z: 1, x: 0, y: 0 };
+    cv.style.transformOrigin = '0 0';
+    const apply = () => { cv.style.transform = v.z === 1 && !v.x && !v.y ? '' : `translate(${v.x}px, ${v.y}px) scale(${v.z})`; box.classList.toggle('zoomed', v.z !== 1); };
+    box.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = box.getBoundingClientRect();
+      const cx = e.clientX - r.left, cy = e.clientY - r.top;
+      const z2 = Math.min(16, Math.max(1, v.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      const L = cv.offsetLeft, T = cv.offsetTop;
+      const px = (cx - L - v.x) / v.z, py = (cy - T - v.y) / v.z;
+      v.z = z2; v.x = cx - L - z2 * px; v.y = cy - T - z2 * py;
+      if (z2 === 1) { v.x = 0; v.y = 0; }
+      apply();
+    }, { passive: false });
+    let drag = null;
+    box.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || v.z === 1) return;
+      drag = { x: e.clientX - v.x, y: e.clientY - v.y };
+      box.setPointerCapture(e.pointerId); box.classList.add('panning');
+    });
+    box.addEventListener('pointermove', (e) => { if (drag) { v.x = e.clientX - drag.x; v.y = e.clientY - drag.y; apply(); } });
+    const end = () => { drag = null; box.classList.remove('panning'); };
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    box.addEventListener('dblclick', () => { v.z = 1; v.x = 0; v.y = 0; apply(); });
+  };
+
   // ---------- unified export window: files + optional merge + output ----------
   // opts: { paths: [..] files to add, merge: true to start with merging enabled }
   X.exportWindow = (opts = {}) => {
@@ -265,7 +298,7 @@
     const right = h('div', { class: 'exright' });
     root.appendChild(left); root.appendChild(right);
     const state = X.newState('jpeg');
-    const o = { layout: 'vertical', cols: 2, rows: 0, size: 'original', cw: 800, ch: 600, fit: 'contain', gap: 0, margin: 0, border: 0, borderColor: '#ffffff', maxSide: 16000 };
+    const o = { layout: 'vertical', count: 1, size: 'original', cw: 800, ch: 600, fit: 'contain', gap: 0, margin: 0, border: 0, borderColor: '#ffffff', maxSide: 16000 };
     const cfg = { merge: !!opts.merge, dirBatch: PV.settings.data.exportDirs.batch || '', dirMerge: PV.settings.data.exportDirs.merge || '', last: '', naming: 'same', text: '', start: 1, onePdf: false };
     const cache = new Map();
     const preview = h('canvas', { class: 'mergeprev' });
@@ -273,14 +306,16 @@
     ui().pickSource = { el: preview, raw: () => rawPrev };
     const info = h('div', { class: 'estimate' });
     const pvHint = h('div', { class: 'hint pad' });
-    right.appendChild(h('div', { class: 'ptitle' }, t('preview'))); right.appendChild(h('div', { class: 'exprev' }, preview, pvHint)); right.appendChild(info);
+    right.appendChild(h('div', { class: 'ptitle' }, t('preview'))); const prevBox = h('div', { class: 'exprev' }, preview, pvHint);
+    right.appendChild(prevBox);
+    X.zoomPan(prevBox, preview); right.appendChild(info);
 
     // open documents are added automatically
     const docs = PV.state.docs.map((d, i) => ({ canvas: d.composite(), name: d.name, id: 'doc:' + i }));
     const initial = docs.concat((opts.paths || []).map((p) => ({ path: p, name: U.basename(p) })));
     let tk = 0;
     const drawBox = (cv, w, hgt, draw) => {
-      const k = Math.min(1, 900 / w, 640 / hgt);
+      const k = Math.min(1, 1600 / w, 1200 / hgt);
       cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(hgt * k));
       const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); draw(g, k);
       // "remove colour" for PNG is shown live on the preview; rawPrev keeps the untouched picture for the eyedropper
@@ -316,10 +351,11 @@
     // ----- merge section -----
     const mergeBody = h('div', { class: 'mergebody' });
     const lay = ui().select({
-      label: t('layout'), value: o.layout, onChange: (v) => { o.layout = v; gridBox.style.display = v === 'grid' ? '' : 'none'; re(); },
-      options: [{ v: 'vertical', l: t('lay_vertical') }, { v: 'horizontal', l: t('lay_horizontal') }, { v: 'grid', l: t('lay_grid') }],
+      label: t('layout'), value: o.layout, onChange: (v) => { o.layout = v; re(); },
+      options: [{ v: 'vertical', l: t('lay_vertical') }, { v: 'horizontal', l: t('lay_horizontal') }],
     });
-    const gridBox = h('div', { style: { display: 'none' } }, ui().row(ui().num({ label: t('columns'), value: o.cols, min: 1, max: 20, onChange: (v) => { o.cols = v || 1; re(); } }).el, ui().num({ label: t('rows'), value: o.rows, min: 0, max: 50, onChange: (v) => { o.rows = v || 0; re(); } }).el));
+    const cntNum = ui().num({ label: t('lay_count'), value: o.count, min: 1, max: 50, onChange: (v) => { o.count = v || 1; re(); } });
+    const layRow = ui().row(lay.el, cntNum.el);
     const customBox = h('div', { style: { display: 'none' } }, ui().row(ui().num({ label: t('width'), value: o.cw, min: 16, onChange: (v) => { o.cw = v || 16; re(); } }).el, ui().num({ label: t('height'), value: o.ch, min: 16, onChange: (v) => { o.ch = v || 16; re(); } }).el));
     const fitSel = ui().select({ label: t('fit_mode'), value: o.fit, onChange: (v) => { o.fit = v; re(); }, options: [{ v: 'contain', l: t('fit_contain') }, { v: 'cover', l: t('fit_cover') }, { v: 'stretch', l: t('fit_stretch') }] });
     fitSel.el.style.display = 'none';
@@ -327,7 +363,7 @@
       label: t('image_size'), value: o.size, onChange: (v) => { o.size = v; customBox.style.display = v === 'custom' ? '' : 'none'; fitSel.el.style.display = v === 'original' ? 'none' : ''; re(); },
       options: [{ v: 'original', l: t('size_original') }, { v: 'equal', l: t('size_equal') }, { v: 'custom', l: t('size_custom') }],
     });
-    mergeBody.appendChild(lay.el); mergeBody.appendChild(gridBox); mergeBody.appendChild(size.el); mergeBody.appendChild(customBox); mergeBody.appendChild(fitSel.el);
+    mergeBody.appendChild(layRow); mergeBody.appendChild(size.el); mergeBody.appendChild(customBox); mergeBody.appendChild(fitSel.el);
     mergeBody.appendChild(ui().slider({ label: t('spacing'), min: 0, max: 200, value: o.gap, unit: 'px', onInput: (v) => { o.gap = v; re(); } }).el);
     mergeBody.appendChild(ui().slider({ label: t('outer_margin'), min: 0, max: 200, value: o.margin, unit: 'px', onInput: (v) => { o.margin = v; re(); } }).el);
     let lastBorder = o.border || 4;
@@ -354,8 +390,8 @@
     const dirHolder = h('div');
     const renderDir = () => { dirHolder.innerHTML = ''; dirHolder.appendChild(folderRow(dirKey(), () => (cfg.merge ? cfg.dirMerge : cfg.dirBatch), (v) => { if (cfg.merge) cfg.dirMerge = v; else cfg.dirBatch = v; })); };
     renderDir();
-    const syncMerge = () => { mergeBody.style.display = cfg.merge ? '' : 'none'; naming.el.style.display = cfg.merge ? 'none' : ''; if (cfg.merge) txt.el.style.display = 'none'; else txt.el.style.display = cfg.naming === 'same' ? 'none' : ''; syncPdf(); renderDir(); mergeBtn.style.display = cfg.merge ? '' : 'none'; };
-    left.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('output')), optsUI.el, X.resizeUI(state, () => {}), pdfChk.el, naming.el, txt.el,
+    const syncMerge = () => { mergeBody.style.display = cfg.merge ? '' : 'none'; naming.el.style.display = cfg.merge ? 'none' : ''; if (cfg.merge) txt.el.style.display = 'none'; else txt.el.style.display = cfg.naming === 'same' ? 'none' : ''; syncPdf(); renderDir(); };
+    left.appendChild(h('div', { class: 'psec' }, h('div', { class: 'ptitle' }, t('output')), optsUI.el, pdfChk.el, naming.el, txt.el,
       h('div', { class: 'flabel' }, t('output_folder')), dirHolder));
 
     const prog = ui().progress();
@@ -364,8 +400,7 @@
     const runBtn = ui().btn({ label: t('export'), icon: 'export', cls: 'primary', onClick: run });
     const cancelBtn = ui().btn({ label: t('cancel'), onClick: () => { cancel = true; } });
     cancelBtn.style.display = 'none';
-    const mergeBtn = ui().btn({ label: t('open_in_editor'), icon: 'image', onClick: async () => { if (list.items.length < 2) { PV.ui.toast(t('need_two')); return; } PV.app.openCanvas(await buildMerge(), t('merged_name')); } });
-    left.appendChild(h('div', { class: 'psec' }, prog.el, result, h('div', { class: 'applyrow' }, runBtn, openFolderBtn(() => (cfg.merge ? cfg.dirMerge : cfg.dirBatch) || cfg.last), mergeBtn, cancelBtn)));
+    left.appendChild(h('div', { class: 'psec' }, prog.el, result, h('div', { class: 'applyrow' }, runBtn, openFolderBtn(() => (cfg.merge ? cfg.dirMerge : cfg.dirBatch) || cfg.last), cancelBtn)));
 
     async function buildMerge() {
       const imgs = await getImgs();
