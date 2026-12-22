@@ -17,6 +17,27 @@
     listDrives: () => invoke('list_drives').catch(() => []),
     fileInfo: (path) => invoke('file_info', { path }),
     readThumb: async (path) => { try { const b = await invoke('read_thumb', { path }); return b ? new Uint8Array(b instanceof ArrayBuffer ? b : b.buffer || b) : null; } catch (e) { return null; } },
+    // reduced-size decode done in Rust (JPEG only); resolves to an upright canvas, or null when not possible
+    readPreview: async (path, w, h) => {
+      try {
+        const buf = await invoke('read_preview', { path, maxW: Math.round(w), maxH: Math.round(h) });
+        if (!buf) return null;
+        const ab = buf instanceof ArrayBuffer ? buf : (buf.buffer || new Uint8Array(buf).buffer);
+        const dv = new DataView(ab);
+        const pw = dv.getUint32(0, true), ph = dv.getUint32(4, true), o = dv.getUint32(8, true);
+        if (!pw || !ph || ab.byteLength < 12 + pw * ph * 4) return null;
+        const src = U.makeCanvas(pw, ph);
+        src.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(ab, 12, pw * ph * 4), pw, ph), 0, 0);
+        if (!(o >= 2 && o <= 8)) return src;
+        const sw = o >= 5;
+        const dst = U.makeCanvas(sw ? ph : pw, sw ? pw : ph);
+        const x = dst.getContext('2d');
+        const M = { 2: [-1, 0, 0, 1, pw, 0], 3: [-1, 0, 0, -1, pw, ph], 4: [1, 0, 0, -1, 0, ph], 5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, ph, 0], 7: [0, -1, -1, 0, ph, pw], 8: [0, -1, 1, 0, 0, pw] }[o];
+        x.setTransform(...M);
+        x.drawImage(src, 0, 0);
+        return dst;
+      } catch (e) { return null; }
+    },
     readExif: (path) => invoke('read_exif', { path }).catch(() => []),
     createDir: (path) => invoke('create_dir', { path }),
     renamePath: (from, to) => invoke('rename_path', { from, to }),

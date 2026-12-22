@@ -37,9 +37,11 @@
 
   // ---- look-ahead: the next and previous pictures of the folder are decoded in the background ----
   const pre = new Map(); // path -> Promise<{ canvas, size }>
+  const preDone = new Set(); // paths whose look-ahead has finished
   const takePreloaded = (path) => {
     const key = path.toLowerCase();
     const p = pre.get(key);
+    preDone.delete(key);
     if (p) { pre.delete(key); return p.catch(() => PV.api.loadCanvas(path)); }
     return PV.api.loadCanvas(path);
   };
@@ -55,7 +57,7 @@
       // two pictures ahead in the direction of travel, one behind
       const want = [at(dd), at(2 * dd), at(-dd)].filter((p, i, a) => p && p !== f.files[f.index] && a.indexOf(p) === i);
       const keep = new Set(want.map((p) => p.toLowerCase()));
-      for (const k of [...pre.keys()]) if (!keep.has(k)) pre.delete(k);
+      for (const k of [...pre.keys()]) if (!keep.has(k)) { pre.delete(k); preDone.delete(k); }
       // one after another (nearest first) so a fast key press is not delayed by decoding far-away pictures
       let chain = Promise.resolve();
       want.forEach((p) => {
@@ -63,7 +65,7 @@
         if (pre.has(k) || A.docByPath(p) || PV.codecs.isSpecial(U.extname(p))) return;
         const job = chain.then(() => (pre.get(k) === job ? PV.api.loadCanvas(p) : Promise.reject(new Error('cancelled'))));
         pre.set(k, job);
-        job.catch(() => pre.delete(k));
+        job.then(() => { if (pre.get(k) === job) preDone.add(k); }, () => { pre.delete(k); preDone.delete(k); });
         chain = job.catch(() => null);
       });
     }, 250);
@@ -179,12 +181,42 @@
 
   // ======================= navigation (view mode) =======================
   let navDir = 1;
+  // Every key press moves the target at once. When the next picture is not ready yet, a reduced preview
+  // (decoded in Rust) is shown immediately and the full picture is opened once the key presses pause.
+  let navTarget = null, navTimer = null, navSeq = 0;
   A.navigate = async (delta) => {
     const f = state.folder;
     if (!f || f.files.length < 2) return;
-    const i = (f.index + delta + f.files.length) % f.files.length;
+    const n = f.files.length;
+    const from = navTarget === null ? f.index : navTarget;
+    const i = (((from + delta) % n) + n) % n;
+    navTarget = i;
     navDir = delta < 0 ? -1 : 1;
-    await A.openInCurrent(f.files[i]);
+    const path = f.files[i];
+    const key = path.toLowerCase();
+    const seq = ++navSeq;
+    clearTimeout(navTimer);
+    const ready = preDone.has(key) || !!A.docByPath(path);
+    const jpeg = ['jpg', 'jpeg', 'jpe', 'jfif'].includes(U.extname(path));
+    if (!ready && jpeg && state.mode === 'view') {
+      const cv = PV.viewer.canvas;
+      const dpr = window.devicePixelRatio || 1;
+      const t0 = performance.now();
+      PV.api.readPreview(path, Math.min(3840, (cv ? cv.clientWidth : window.innerWidth) * dpr), Math.min(2160, (cv ? cv.clientHeight : window.innerHeight) * dpr)).then((pc) => {
+        if (!pc || seq !== navSeq) return;
+        PV.viewer.pending = { canvas: pc };
+        PV.viewer.requestRender();
+        if (S.data.timingLog) console.log('[IMGGlass timing] preview', Math.round(performance.now() - t0), 'ms', pc.width + 'x' + pc.height);
+      });
+    }
+    const go = async () => {
+      try { await A.openInCurrent(path); }
+      finally {
+        if (seq === navSeq) { navTarget = null; PV.viewer.pending = null; PV.viewer.requestRender(); }
+      }
+    };
+    if (ready || !jpeg) await go();
+    else navTimer = setTimeout(go, 110);
   };
 
   // ======================= modes =======================

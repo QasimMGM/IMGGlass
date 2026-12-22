@@ -193,6 +193,15 @@
     const dpr = V.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
+    // fast preview shown while the next picture is still loading (arrow keys held down)
+    if (V.pending) {
+      const pc = V.pending.canvas, cw = c.width / dpr, ch = c.height / dpr;
+      const z = Math.min(cw / pc.width, ch / pc.height, 1);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(pc, (cw - pc.width * z) / 2, (ch - pc.height * z) / 2, pc.width * z, pc.height * z);
+      return;
+    }
     const d = doc();
     if (!d) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -253,7 +262,7 @@
 
   function onDown(e) {
     const d = doc();
-    if (!d) return;
+    if (!d || V.pending) return;
     V.canvas.setPointerCapture(e.pointerId);
     const pt = V.toImage(e);
     if (PV.state.pick) {

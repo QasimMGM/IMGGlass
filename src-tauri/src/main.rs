@@ -312,6 +312,53 @@ async fn read_thumb(path: String) -> Result<tauri::ipc::Response, String> {
     Ok(tauri::ipc::Response::new(out))
 }
 
+/// Fast preview for navigating JPEGs: decodes the picture already reduced (JPEG scaling by 1/2, 1/4 or 1/8)
+/// to about the size of the screen. Result: width u32, height u32, EXIF orientation u32 (all little endian),
+/// then width*height*4 bytes of RGBA. The page applies the orientation. Any error makes the page use the normal path.
+#[tauri::command]
+async fn read_preview(path: String, max_w: u32, max_h: u32) -> Result<tauri::ipc::Response, String> {
+    let orient: u32 = (|| {
+        let f = fs::File::open(&path).ok()?;
+        let mut r = std::io::BufReader::new(f);
+        let ex = exif::Reader::new().read_from_container(&mut r).ok()?;
+        ex.get_field(exif::Tag::Orientation, exif::In::PRIMARY).and_then(|f| f.value.get_uint(0))
+    })()
+    .unwrap_or(1);
+    let (rw, rh) = if orient >= 5 && orient <= 8 { (max_h, max_w) } else { (max_w, max_h) };
+    let file = fs::File::open(&path).map_err(|e| e.to_string())?;
+    let mut dec = jpeg_decoder::Decoder::new(std::io::BufReader::new(file));
+    let rw = rw.clamp(1, 65535) as u16;
+    let rh = rh.clamp(1, 65535) as u16;
+    let (w, h) = dec.scale(rw, rh).map_err(|e| e.to_string())?;
+    let pixels = dec.decode().map_err(|e| e.to_string())?;
+    let n = (w as usize) * (h as usize);
+    let fmt = dec.info().ok_or_else(|| "no info".to_string())?.pixel_format;
+    let mut out: Vec<u8> = Vec::with_capacity(12 + n * 4);
+    out.extend_from_slice(&(w as u32).to_le_bytes());
+    out.extend_from_slice(&(h as u32).to_le_bytes());
+    out.extend_from_slice(&orient.to_le_bytes());
+    match fmt {
+        jpeg_decoder::PixelFormat::RGB24 => {
+            if pixels.len() < n * 3 {
+                return Err("size mismatch".to_string());
+            }
+            for px in pixels.chunks_exact(3).take(n) {
+                out.extend_from_slice(&[px[0], px[1], px[2], 255]);
+            }
+        }
+        jpeg_decoder::PixelFormat::L8 => {
+            if pixels.len() < n {
+                return Err("size mismatch".to_string());
+            }
+            for &g in pixels.iter().take(n) {
+                out.extend_from_slice(&[g, g, g, 255]);
+            }
+        }
+        _ => return Err("unsupported colour format".to_string()),
+    }
+    Ok(tauri::ipc::Response::new(out))
+}
+
 #[tauri::command]
 async fn copy_paths(paths: Vec<String>, dest: String, move_files: bool) -> Result<Vec<String>, String> {
     let dest_dir = PathBuf::from(&dest);
@@ -453,6 +500,7 @@ fn main() {
             file_info,
             read_exif,
             read_thumb,
+            read_preview,
             copy_paths,
             copy_contents,
             delete_paths,

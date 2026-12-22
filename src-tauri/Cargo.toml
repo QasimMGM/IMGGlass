@@ -12,6 +12,7 @@ tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 kamadak-exif = "0.5"
+jpeg-decoder = "0.3"
 trash = "5"
 
 # Release build settings: small and fast executable
