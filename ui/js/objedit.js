@@ -631,6 +631,65 @@
     return h('div', null, h('div', { class: 'ptitle sub' }, t('repeat')), box);
   };
 
+  // ---------- pattern: copies of the selected object spread over the picture ----------
+  const patternBlock = () => {
+    const d = doc();
+    const box = h('div');
+    const build = () => {
+      box.innerHTML = '';
+      const o = OE.single();
+      if (!o || o.type === 'pen' && !o.anchors.length) return;
+      if (!o.pat) {
+        box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern'), icon: 'pattern', title: t('pattern_tip'), onClick: () => { o.pat = O.patDefaults(); d.commit('pattern'); PV.viewer.requestRender(); build(); } })));
+        return;
+      }
+      const P = o.pat;
+      const info = h('div', { class: 'hint' });
+      const upd = () => {
+        const r = O.patInstances(o, d.w, d.h);
+        info.textContent = t('pattern_count', r.list.length + 1) + (r.tooMany ? ' — ' + t('pattern_toomany', O.PAT_MAX) : '');
+      };
+      const live = () => { PV.viewer.requestRender(); upd(); };
+      const sl = (label, key, min, max, unit) => ui().slider({ label: t(label), min, max, value: P[key], unit: unit || '', onInput: (v) => { P[key] = v; live(); }, onChange: () => d.commit('pattern') }).el;
+      const mode = ui().select({ label: t('pattern_mode'), value: P.mode, options: [
+        { v: 'grid', l: t('pattern_grid') }, { v: 'diag', l: t('pattern_diag') }, { v: 'random', l: t('pattern_random') }, { v: 'circ', l: t('pattern_circ') }],
+      onChange: (v) => { P.mode = v; if (v === 'diag' && !P.ang) P.ang = 45; d.commit('pattern'); PV.viewer.requestRender(); build(); } });
+      box.appendChild(mode.el);
+      if (P.mode === 'grid' || P.mode === 'diag') {
+        box.appendChild(sl('pattern_gx', 'gx', -200, 400, 'px'));
+        box.appendChild(sl('pattern_gy', 'gy', -200, 400, 'px'));
+        if (P.mode === 'diag') box.appendChild(sl('pattern_angle', 'ang', -90, 90, '°'));
+        box.appendChild(sl('pattern_brick', 'off', 0, 100, '%'));
+      } else if (P.mode === 'random') {
+        box.appendChild(sl('pattern_n', 'n', 1, 500));
+      } else {
+        box.appendChild(sl('pattern_n', 'n', 2, 200));
+        box.appendChild(sl('pattern_cx', 'cx', 0, 100, '%'));
+        box.appendChild(sl('pattern_cy', 'cy', 0, 100, '%'));
+        box.appendChild(ui().check({ label: t('pattern_turn'), value: P.turn, onChange: (v) => { P.turn = v; d.commit('pattern'); PV.viewer.requestRender(); } }).el);
+      }
+      box.appendChild(h('div', { class: 'ptitle sub' }, t('pattern_vary')));
+      box.appendChild(sl('pattern_vs', 'vs', 0, 90, '%'));
+      box.appendChild(sl('pattern_vr', 'vr', 0, 180, '°'));
+      box.appendChild(sl('pattern_vo', 'vo', 0, 90, '%'));
+      box.appendChild(h('div', { class: 'btnrow' },
+        ui().btn({ label: t('pattern_reseed'), icon: 'shuffle', title: t('pattern_reseed_tip'), onClick: () => { P.seed = 1 + Math.floor(Math.random() * 99999); d.commit('pattern'); live(); } })));
+      box.appendChild(info);
+      box.appendChild(h('div', { class: 'btnrow' },
+        ui().btn({ label: t('pattern_remove'), icon: 'close', onClick: () => { o.pat = null; d.commit('pattern off'); PV.viewer.requestRender(); build(); } }),
+        ui().btn({ label: t('pattern_break'), icon: 'copy', title: t('pattern_break_tip'), onClick: () => {
+          const copies = O.patBreak(o, d.w, d.h);
+          o.pat = null;
+          const at = d.objects.indexOf(o);
+          d.objects.splice(at, 0, ...copies);
+          d.commit('pattern break'); PV.viewer.requestRender(); build();
+        } })));
+      upd();
+    };
+    build();
+    return box;
+  };
+
   OE.arrangePanel = (opts = {}) => {
     const d = doc();
     const sel = OE.selected();
@@ -683,6 +742,7 @@
       h('div', { class: 'ptitle sub' }, t('distribute')),
       h('div', { class: 'btnrow' }, ib('distH', t('distribute_h'), () => distribute(true)), ib('distV', t('distribute_v'), () => distribute(false))),
       opts.merge || sel.length > 1 ? mergeBlock(sel) : null,
+      sel.length === 1 ? h('div', null, h('div', { class: 'ptitle sub' }, t('pattern')), patternBlock()) : null,
       repeatBlock());
   };
 

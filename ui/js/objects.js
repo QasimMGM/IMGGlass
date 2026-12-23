@@ -440,7 +440,7 @@
     }
   }
 
-  O.render = function (ctx, o, k = 1) {
+  O.renderOne = function (ctx, o, k = 1) {
     ctx.save();
     ctx.transform(...O.matrix(o));
     ctx.globalAlpha *= o.opacity;
@@ -552,6 +552,145 @@
       default: break;
     }
     ctx.restore();
+  };
+
+  // ---------- pattern: copies of one object spread over the picture, always following the original ----------
+  // The object itself carries `o.pat`; the copies are never stored, they are drawn from the original every time.
+  O.patDefaults = () => ({ mode: 'grid', gx: 20, gy: 20, ang: 0, off: 0, n: 30, cx: 50, cy: 50, turn: true, vs: 0, vr: 0, vo: 0, seed: 1 });
+  O.PAT_MAX = 4000;
+  const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  // world position of the original's centre = the point every copy is placed relative to
+  O.patCentre = (o) => O.apply(O.matrix(o), o.x + o.w / 2, o.y + o.h / 2);
+  // list of copies: { dx, dy, th (radians), sc, al } relative to the original; W,H = picture size
+  O.patInstances = (o, W, H) => {
+    const P = Object.assign(O.patDefaults(), o.pat || {});
+    const bb = O.aabb(o), [wx, wy] = O.patCentre(o);
+    const out = [];
+    let tooMany = false;
+    const vary = (idx) => {
+      const r = rng(P.seed * 7919 + idx * 131 + 17);
+      const a = r(), b = r(), c = r();
+      return {
+        sc: Math.max(0.1, 1 + (a * 2 - 1) * P.vs / 100),
+        th: (b * 2 - 1) * P.vr * Math.PI / 180,
+        al: Math.max(0, 1 - c * P.vo / 100),
+      };
+    };
+    const reach = Math.hypot(bb.w, bb.h) / 2;
+    const visible = (x, y, sc) => x + reach * sc > 0 && x - reach * sc < W && y + reach * sc > 0 && y - reach * sc < H;
+    const push = (dx, dy, th, idx) => {
+      const v = vary(idx);
+      if (!visible(wx + dx, wy + dy, v.sc)) return;
+      if (out.length >= O.PAT_MAX) { tooMany = true; return; }
+      out.push({ dx, dy, th: th + v.th, sc: v.sc, al: v.al });
+    };
+    if (P.mode === 'grid' || P.mode === 'diag') {
+      const sx = Math.max(4, bb.w + P.gx), sy = Math.max(4, bb.h + P.gy);
+      const a = P.mode === 'diag' ? U.rad(P.ang) : 0, ca = Math.cos(a), sa = Math.sin(a);
+      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      [[0, 0], [W, 0], [W, H], [0, H]].forEach(([qx, qy]) => {
+        const rx = qx - wx, ry = qy - wy;
+        const u = (rx * ca + ry * sa) / sx, v = (-rx * sa + ry * ca) / sy;
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+      });
+      const i0 = Math.floor(u0) - 1, i1 = Math.ceil(u1) + 1, j0 = Math.floor(v0) - 1, j1 = Math.ceil(v1) + 1;
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) > 250000) return { list: [], tooMany: true };
+      let idx = 0;
+      for (let j = j0; j <= j1; j++) {
+        const shift = (((j % 2) + 2) % 2) ? P.off / 100 : 0;
+        for (let i = i0; i <= i1; i++) {
+          if (i === 0 && j === 0) continue;
+          const lx = (i + shift) * sx, ly = j * sy;
+          push(lx * ca - ly * sa, lx * sa + ly * ca, 0, ++idx);
+        }
+      }
+    } else if (P.mode === 'random') {
+      const r = rng(P.seed * 104729 + 3);
+      const n = Math.max(1, Math.round(P.n));
+      for (let i = 0; i < n; i++) { const rx = r() * W, ry = r() * H; push(rx - wx, ry - wy, 0, i + 1); }
+    } else if (P.mode === 'circ') {
+      const n = Math.max(2, Math.round(P.n));
+      const cx = W * P.cx / 100, cy = H * P.cy / 100;
+      for (let i = 1; i < n; i++) {
+        const f = (Math.PI * 2 * i) / n, c = Math.cos(f), s = Math.sin(f);
+        const rx = wx - cx, ry = wy - cy;
+        push(rx * c - ry * s + cx - wx, rx * s + ry * c + cy - wy, P.turn ? f : 0, i);
+      }
+    }
+    return { list: out, tooMany };
+  };
+  // cached picture of the original (without the pattern), so thousands of copies stay fast
+  const patCache = { key: '', tile: null };
+  function patTile(o, k) {
+    const base = Object.assign({}, o, { pat: null });
+    const s = Math.max(0.25, Math.min(k, 3));
+    const key = JSON.stringify(base, (kk, v) => (kk === 'img' ? undefined : v)) + '|' + s.toFixed(2) + '|' + (o.img ? o.img.width + 'x' + o.img.height : '');
+    if (patCache.key === key && patCache.tile) return patCache.tile;
+    const bb = O.aabb(base);
+    const pad = (base.sw || 0) + (base.blur || 0) * 3 + (base.shadow ? (base.shBlur || 0) * 1.5 + Math.max(Math.abs(base.shDx || 0), Math.abs(base.shDy || 0)) : 0) + 6;
+    let w = (bb.w + pad * 2) * s, hh = (bb.h + pad * 2) * s;
+    let sc = s;
+    const cap = 4096 / Math.max(w, hh, 1);
+    if (cap < 1) { w *= cap; hh *= cap; sc *= cap; }
+    const cv = U.makeCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(hh)));
+    const c = cv.getContext('2d');
+    c.scale(sc, sc);
+    c.translate(pad - bb.x, pad - bb.y);
+    O.renderOne(c, base, sc);
+    patCache.key = key;
+    patCache.tile = { cv, ox: bb.x - pad, oy: bb.y - pad, w: cv.width / sc, h: cv.height / sc };
+    return patCache.tile;
+  }
+  O.render = function (ctx, o, k = 1) {
+    if (!o.pat) { O.renderOne(ctx, o, k); return; }
+    const d = PV.state && PV.state.cur;
+    const W = d ? d.w : 4000, H = d ? d.h : 4000;
+    const inst = O.patInstances(o, W, H).list;
+    if (inst.length) {
+      const tile = patTile(o, k);
+      const [wx, wy] = O.patCentre(o);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();   // copies stay inside the picture
+      inst.forEach((q) => {
+        ctx.save();
+        ctx.translate(wx + q.dx, wy + q.dy);
+        ctx.rotate(q.th);
+        ctx.scale(q.sc, q.sc);
+        ctx.globalAlpha *= q.al;
+        ctx.drawImage(tile.cv, tile.ox - wx, tile.oy - wy, tile.w, tile.h);
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+    O.renderOne(ctx, o, k);
+  };
+  // turn the copies into ordinary separate objects (the original stays where it is, without the pattern)
+  O.patBreak = (o, W, H) => {
+    const list = O.patInstances(o, W, H).list;
+    const [wx, wy] = O.patCentre(o);
+    const out = [];
+    list.forEach((q) => {
+      const c = O.clone(o);
+      c.id = U.uid(); c.pat = null;
+      const cxl = c.x + c.w / 2, cyl = c.y + c.h / 2;
+      if (Math.abs(q.sc - 1) > 1e-6) {
+        O.scaleGeom(c, q.sc, q.sc);
+        c.x = cxl - (c.w * q.sc) / 2; c.y = cyl - (c.h * q.sc) / 2;
+        c.w *= q.sc; c.h *= q.sc;
+        if (c.sw != null) c.sw *= q.sc;
+        if (c.type === 'text') c.size *= q.sc;
+        if (c.radius) c.radius *= q.sc;
+      }
+      c.pivot = null;
+      c.rot = Math.round(((((c.rot || 0) + (q.th * 180) / Math.PI) % 360) + 360) % 360 * 100) / 100;
+      if (q.al < 1) c.opacity = (c.opacity == null ? 1 : c.opacity) * q.al;
+      O.sync(c);
+      const w1 = O.apply(O.matrix(c), c.x + c.w / 2, c.y + c.h / 2);
+      c.tx = (c.tx || 0) + (wx + q.dx - w1[0]);
+      c.ty = (c.ty || 0) + (wy + q.dy - w1[1]);
+      out.push(c);
+    });
+    return out;
   };
 
   O.renderAll = (ctx, list, k = 1) => list.forEach((o) => O.render(ctx, o, k));
