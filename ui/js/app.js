@@ -673,8 +673,10 @@
     rotateLeft: () => state.cur && PV.edit.rotate90(state.cur, false), rotateRight: () => state.cur && PV.edit.rotate90(state.cur, true),
     flipH: () => state.cur && PV.edit.flip(state.cur, true), flipV: () => state.cur && PV.edit.flip(state.cur, false), favorite: () => A.toggleFavoriteImage(),
     next: () => A.navigate(1), prev: () => A.navigate(-1), toggleBrowse: () => A.toggleBrowse(),
-    del: () => { if (state.cur && PV.oe.selected().length) PV.oe.remove(); else A.deleteCurrentFile(); },
-    selectAll: () => state.cur && state.cur.selectAll(), deselect: () => state.cur && state.cur.clearMask(), invertSelection: () => state.cur && state.cur.invertMask(),
+    // in the Draw tool the keys work on the shapes only (never on the picture); elsewhere on the picture selection / file
+    del: () => { if (state.cur && PV.oe.selected().length) PV.oe.remove(); else if (state.tool !== 'draw') A.deleteCurrentFile(); },
+    selectAll: () => { if (!state.cur) return; if (state.tool === 'draw') PV.oe.setSel(state.cur.objects.map((o) => o.id)); else state.cur.selectAll(); },
+    deselect: () => { if (!state.cur) return; if (state.tool === 'draw') PV.oe.setSel([]); else state.cur.clearMask(); }, invertSelection: () => state.cur && state.cur.invertMask(),
     copyImage: () => A.copyImage(), closeTab: () => state.cur && A.closeDoc(state.cur), newCanvas: () => A.newCanvas(),
   };
   const VIEW_ONLY = ['zoomIn', 'zoomOut', 'fit', 'actual', 'rotateLeft', 'rotateRight', 'flipH', 'flipV', 'favorite', 'next', 'prev', 'toggleBrowse', 'del', 'selectAll', 'deselect', 'invertSelection', 'copyImage', 'undo', 'redo', 'slideshow'];

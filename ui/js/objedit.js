@@ -83,6 +83,12 @@
         };
         add('tl', [l, o.y], (q, lx) => { const pp = O.polyPoints(q); set(q, Math.min(lx, pp[1][0] - 1), pp[1][0]); }, (q) => Math.round(q.top * 100) + '% / ' + Math.round(q.skew) + '%');
         add('tr', [l + tw, o.y], (q, lx) => { const pp = O.polyPoints(q); set(q, pp[0][0], Math.max(lx, pp[0][0] + 1)); }, (q) => Math.round(q.top * 100) + '% / ' + Math.round(q.skew) + '%');
+      } else if (o.shape === 'rhomb') {
+        const pp = O.polyPoints(o);
+        const both = (q, v, e, k) => { v = Math.round(clampN(v, -90, 90)); if (e && e.ctrlKey) q[k] = v; else { q.lv = v; q.rv = v; } };
+        add('lc', pp[3], (q, lx, ly, wx, wy, e) => both(q, ((ly - (q.y + q.h / 2)) / (q.h / 2)) * 100, e, 'lv'), (q) => Math.round(q.lv || 0) + '% / ' + Math.round(q.rv || 0) + '%');
+        add('rc', pp[1], (q, lx, ly, wx, wy, e) => both(q, ((ly - (q.y + q.h / 2)) / (q.h / 2)) * 100, e, 'rv'), (q) => Math.round(q.lv || 0) + '% / ' + Math.round(q.rv || 0) + '%');
+        add('tp', pp[0], (q, lx) => { q.tx = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100, -90, 90)); }, (q) => Math.round(q.tx || 0) + '%');
       } else if (o.shape === 'para') {
         const sk = o.skew == null ? 30 : o.skew;
         add('sk', [o.x + o.w / 2 + (sk / 100) * o.w / 2, o.y], (q, lx) => { q.skew = Math.round(clampN(((2 * (lx - (q.x + q.w / 2))) / q.w) * 100, -80, 80)); }, (q) => Math.round(q.skew) + '%');
@@ -147,6 +153,45 @@
       if (Math.hypot(px - c[0], py - c[1]) < 16 / z) { px = c[0] + 12 / z; py = c[1] + 12 / z; }
       add('shadow', [px, py], (q, lx, ly, wx, wy) => { const cc = O.apply(O.matrix(q), q.x + q.w / 2, q.y + q.h / 2); q.shDx = Math.round(clampN(wx - cc[0], -300, 300)); q.shDy = Math.round(clampN(wy - cc[1], -300, 300)); }, (q) => Math.round(q.shDx) + ', ' + Math.round(q.shDy), true);
     }
+    if (t === 'arrow' && !o.dim && o.pts.length === 2) {
+      const a = [o.x + o.pts[0][0], o.y + o.pts[0][1]], b = [o.x + o.pts[1][0], o.y + o.pts[1][1]];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len, bd = o.bend || 0;
+      const C = [(a[0] + b[0]) / 2 + nx * bd * len, (a[1] + b[1]) / 2 + ny * bd * len];
+      add('bend', [0.25 * a[0] + 0.5 * C[0] + 0.25 * b[0], 0.25 * a[1] + 0.5 * C[1] + 0.25 * b[1]], (q, lx, ly) => {
+        const A = [q.x + q.pts[0][0], q.y + q.pts[0][1]], B = [q.x + q.pts[1][0], q.y + q.pts[1][1]];
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, NX = -(B[1] - A[1]) / L, NY = (B[0] - A[0]) / L;
+        const cm = [2 * lx - 0.5 * (A[0] + B[0]), 2 * ly - 0.5 * (A[1] + B[1])];
+        q.bend = Math.round(clampN(((cm[0] - (A[0] + B[0]) / 2) * NX + (cm[1] - (A[1] + B[1]) / 2) * NY) / L, -1.5, 1.5) * 100) / 100;
+      }, (q) => Math.round((q.bend || 0) * 100) + '%');
+    }
+    if (t === 'polygon' && o.shape === 'plus') {
+      const th = clampN((o.th == null ? 34 : o.th) / 100, 0.1, 0.9);
+      add('th', [cx + (o.w * th) / 2, o.y], (q, lx) => { q.th = Math.round(clampN((2 * (lx - (q.x + q.w / 2)) / q.w) * 100, 10, 90)); }, (q) => Math.round(q.th) + '%');
+    }
+    if (t === 'polygon' && o.shape === 'barrow') {
+      const bw = clampN((o.bw == null ? 50 : o.bw) / 100, 0.1, 0.95), hl = clampN((o.hl == null ? 45 : o.hl) / 100, 0.1, 0.8);
+      add('bw', [o.x + o.w * 0.12, cy - (o.h * bw) / 2], (q, lx, ly) => { q.bw = Math.round(clampN((2 * Math.abs(ly - (q.y + q.h / 2)) / q.h) * 100, 10, 95)); }, (q) => Math.round(q.bw) + '%');
+      add('hl', [o.x + o.w - o.w * hl, o.y], (q, lx) => { q.hl = Math.round(clampN(((q.x + q.w - lx) / q.w) * 100, 10, 80)); }, (q) => Math.round(q.hl) + '%');
+    }
+    if (t === 'polygon' && o.shape === 'crescent') {
+      add('cut', [cx + (o.w / 2) * 0.1, cy], (q, lx) => { q.cut = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100 + 40, 5, 95)); }, (q) => Math.round(q.cut) + '%');
+    }
+    if (t === 'polygon' && o.shape === 'flower') {
+      const dep = clampN((o.dep == null ? 45 : o.dep) / 100, 0.05, 0.95);
+      add('dep', [cx, o.y + (o.h / 2) * (1 - dep)], (q, lx, ly) => { q.dep = Math.round(clampN((1 - Math.abs(ly - (q.y + q.h / 2)) / (q.h / 2)) * 100, 5, 95)); }, (q) => Math.round(q.dep) + '%');
+    }
+    if (t === 'cloud') {
+      const pf = clampN((o.pf == null ? 18 : o.pf) / 100, 0.05, 0.45);
+      add('pf', [cx, o.y + ry * pf * 2], (q, lx, ly) => { q.pf = Math.round(clampN(((ly - q.y) / (q.h / 2) / 2) * 100, 5, 45)); }, (q) => Math.round(q.pf) + '%');
+    }
+    if (t === 'pbar') {
+      const v = clampN(o.val == null ? 65 : o.val, 0, 100);
+      add('val', [o.x + (o.w * v) / 100, cy], (q, lx) => { q.val = Math.round(clampN(((lx - q.x) / q.w) * 100, 0, 100)); }, (q) => Math.round(q.val) + '%');
+    }
+    if (t === 'spot' || t === 'fx') {
+      const k = t === 'spot' ? 'feather' : 'amt', cur = o[k] || 0, mx = t === 'spot' ? 80 : 80;
+      add('amt', [o.x + o.w, o.y + o.h - clampN(cur, 0, mx) * (o.h / mx) * 0.9], (q, lx, ly) => { q[k] = Math.round(clampN(((q.y + q.h - ly) / (q.h * 0.9)) * mx, t === 'spot' ? 0 : 2, mx)); }, (q) => Math.round(q[k]) + (t === 'spot' ? ' px' : ''));
+    }
     return out;
   }
   OE.hint = null;
@@ -177,7 +222,7 @@
       [['a', q.a], ['b', q.b], ['t', q.t]].forEach(([k, p]) => { const w = O.apply(m, p[0], p[1]); pts['arm' + i + k] = { x: w[0], y: w[1], cur: 'crosshair', arm: true }; });
     });
     ghandles(o, z).forEach((g) => { const w = g.world ? g.pos : O.apply(m, g.pos[0], g.pos[1]); pts['g_' + g.id] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, gh: g.id }; });
-    if (o.type === 'arrow' && o.dim) o.pts.forEach((p, i) => { const w = O.apply(m, o.x + p[0], o.y + p[1]); pts['dp' + i] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, dpi: i }; });
+    if ((o.type === 'arrow' || o.type === 'line') && o.pts.length <= 3) o.pts.forEach((p, i) => { const w = O.apply(m, o.x + p[0], o.y + p[1]); pts['dp' + i] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, dpi: i }; });
     if (o.type === 'lens') { const w = O.apply(m, o.sx, o.sy); pts.lsrc = { x: w[0], y: w[1], cur: 'crosshair', lens: true }; }
     return pts;
   }
@@ -419,6 +464,11 @@
       o.pts[dr.i] = [nx, ny];
       O.fitBox(o);
       dr.m0 = O.matrix(o);
+      if (o.pts.length === 2) {
+        const dx = o.pts[1][0] - o.pts[0][0], dy = o.pts[1][1] - o.pts[0][1];
+        let ang = (Math.atan2(-dy, dx) * 180) / Math.PI; if (ang < 0) ang += 360;
+        OE.hint = { x: pt.x, y: pt.y, text: Math.round(Math.hypot(dx, dy)) + ' px / ' + Math.round(ang) + '°' };
+      }
     } else if (dr.kind === 'lenssrc') {
       const o = d.objects.find((q) => q.id === dr.id);
       if (!o) return;
@@ -638,7 +688,7 @@
       });
       ctx.lineWidth = px;
       // value of the handle being dragged
-      if (OE.hint && OE.drag && OE.drag.kind === 'gh') {
+      if (OE.hint && OE.drag && (OE.drag.kind === 'gh' || OE.drag.kind === 'dimpt')) {
         const fs = 13 * px;
         ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.direction = 'ltr';
         const tw = ctx.measureText(OE.hint.text).width, bx = OE.hint.x + 16 * px, by = OE.hint.y - 18 * px;

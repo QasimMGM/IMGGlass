@@ -79,6 +79,15 @@
     },
     emoji: { ch: '😀' },
     lens: { mag: 2.5, sx: 0, sy: 0, aw: 45 },
+    fx: { mode: 'blur', amt: 12, shape: 'rect' },
+    spot: { dim: 65, shape: 'rect', feather: 0 },
+    brace: { style: 'curly', fillOn: false },
+    mark: { kind: 'check', ring: false, fillOn: false },
+    cloud: { bumps: 8, pf: 18 },
+    wave: { per: 3, style: 'wave', fillOn: false },
+    scale: { segs: 4, unit: 'px', dec: 0, fs: 22, k: 1, ulabel: '' },
+    grid: { cols: 4, rows: 4, fillOn: false },
+    pbar: { val: 65, round: true, txt: true, track: '#d9dde5' },
     spiral: { turns: 4, a1: 0, a2: 360, fillOn: false },
     polar: { rings: 5, spokes: 8, a1: 0, a2: 360, fillOn: false },
     cog: { teeth: 12, holeP: 30, rootP: 78, tipP: 35, gapP: 30 },
@@ -229,11 +238,59 @@
     if (o.strokeOn && o.sw > 0) ctx.stroke();
   }
 
+  // points of the sampled / compound polygon shapes, always fitted to the object's box
+  function fitTo(pts, o) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    pts.forEach((p) => { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+    const sx = o.w / ((x1 - x0) || 1), sy = o.h / ((y1 - y0) || 1);
+    return pts.map((p) => [o.x + (p[0] - x0) * sx, o.y + (p[1] - y0) * sy]);
+  }
+  function shapePts(o) {
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2, N = 96;
+    if (o.shape === 'heart') {
+      const pts = [];
+      for (let i = 0; i < N; i++) { const t = (i / N) * Math.PI * 2; pts.push([16 * Math.pow(Math.sin(t), 3), -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]); }
+      return fitTo(pts, o);
+    }
+    if (o.shape === 'flower') {
+      const n = Math.max(3, Math.round(o.n || 8)), dep = Math.max(0.05, Math.min(0.95, (o.dep == null ? 45 : o.dep) / 100)), pts = [];
+      for (let i = 0; i < 240; i++) { const t = (i / 240) * Math.PI * 2, r = 1 - dep + dep * Math.abs(Math.cos((n * t) / 2)); pts.push([Math.cos(t - Math.PI / 2) * r, Math.sin(t - Math.PI / 2) * r]); }
+      return fitTo(pts, o);
+    }
+    if (o.shape === 'crescent') {
+      const r2 = Math.max(0.5, Math.min(1, (o.ir == null ? 85 : o.ir) / 100));
+      let d = (o.cut == null ? 40 : o.cut) / 100;
+      d = Math.max(Math.abs(1 - r2) + 0.03, Math.min(1 + r2 - 0.03, Math.max(0.05, d)));
+      const x0 = (1 - r2 * r2 + d * d) / (2 * d), y0 = Math.sqrt(Math.max(0, 1 - x0 * x0));
+      const th = Math.atan2(y0, x0), pts = [];
+      const M = 64;
+      for (let i = 0; i <= M; i++) { const a = th + ((Math.PI * 2 - 2 * th) * i) / M; pts.push([Math.cos(a), Math.sin(a)]); }
+      const as = Math.atan2(-y0, x0 - d), ae = Math.atan2(y0, x0 - d) - Math.PI * 2;
+      for (let i = 1; i < M; i++) { const a = as + ((ae - as) * i) / M; pts.push([d + Math.cos(a) * r2, Math.sin(a) * r2]); }
+      return fitTo(pts, o);
+    }
+    if (o.shape === 'plus') {
+      const th = Math.max(0.1, Math.min(0.9, (o.th == null ? 34 : o.th) / 100)), aw = o.w * th, ah = o.h * th;
+      const x = o.x, y = o.y, X = o.x + o.w, Y = o.y + o.h, l = cx - aw / 2, r = cx + aw / 2, t = cy - ah / 2, b = cy + ah / 2;
+      return [[l, y], [r, y], [r, t], [X, t], [X, b], [r, b], [r, Y], [l, Y], [l, b], [x, b], [x, t], [l, t]];
+    }
+    // block arrow (pointing right; rotate the object to turn it)
+    const bw = Math.max(0.1, Math.min(0.95, (o.bw == null ? 50 : o.bw) / 100)), hl = Math.max(0.1, Math.min(0.8, (o.hl == null ? 45 : o.hl) / 100));
+    const sh = (o.h * bw) / 2, hlen = Math.min(o.w * hl, o.w * (o.dbl ? 0.5 : 1)), x = o.x, y = o.y, X = o.x + o.w, Y = o.y + o.h;
+    if (o.dbl) return [[x, cy], [x + hlen, y], [x + hlen, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x + hlen, cy + sh], [x + hlen, Y]];
+    return [[x, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x, cy + sh]];
+  }
+
   function polyPoints(o) {
     if (o.shape === 'trap') {
       const tw = o.w * Math.max(0, Math.min(1, o.top == null ? 0.6 : o.top));
       const slack = (o.w - tw) / 2, l = o.x + slack + (o.skew || 0) / 100 * slack;
       return [[l, o.y], [l + tw, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]];
+    }
+    if (o.shape === 'heart' || o.shape === 'crescent' || o.shape === 'flower' || o.shape === 'plus' || o.shape === 'barrow') return shapePts(o);
+    if (o.shape === 'rhomb') {
+      const cx = o.x + o.w / 2, cy = o.y + o.h / 2, g = (v) => Math.max(-90, Math.min(90, v || 0)) / 100;
+      return [[cx + g(o.tx) * o.w / 2, o.y], [o.x + o.w, cy + g(o.rv) * o.h / 2], [cx, o.y + o.h], [o.x, cy + g(o.lv) * o.h / 2]];
     }
     if (o.shape === 'para') {
       const d = Math.abs(o.skew == null ? 30 : o.skew) / 100 * o.w;
@@ -302,28 +359,37 @@
       if (o.strokeOn && o.sw > 0) ctx.stroke();
       return;
     }
-    const tri = (tip, dir) => {
+    // end tangents: a straight arrow has one direction; a bent one (o.bend) follows its curve
+    const bend = o.bend || 0;
+    const C = bend ? [(p0[0] + p1[0]) / 2 + nx * bend * len, (p0[1] + p1[1]) / 2 + ny * bend * len] : null;
+    const dirTo = (from, to) => { const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1; return [(to[0] - from[0]) / l, (to[1] - from[1]) / l]; };
+    const d1 = C ? dirTo(C, p1) : [ux, uy], d0 = C ? dirTo(C, p0) : [-ux, -uy]; // outward directions at the two ends
+    const tri = (tip, d) => {
+      const px = -d[1], py = d[0];
       ctx.beginPath();
       ctx.moveTo(tip[0], tip[1]);
-      ctx.lineTo(tip[0] - dir * ux * hs + nx * hs * 0.45, tip[1] - dir * uy * hs + ny * hs * 0.45);
-      ctx.lineTo(tip[0] - dir * ux * hs - nx * hs * 0.45, tip[1] - dir * uy * hs - ny * hs * 0.45);
+      ctx.lineTo(tip[0] - d[0] * hs + px * hs * 0.45, tip[1] - d[1] * hs + py * hs * 0.45);
+      ctx.lineTo(tip[0] - d[0] * hs - px * hs * 0.45, tip[1] - d[1] * hs - py * hs * 0.45);
       ctx.closePath();
       ctx.fill();
     };
-    const open = (tip, dir) => {
+    const open = (tip, d) => {
+      const px = -d[1], py = d[0];
       ctx.beginPath();
-      ctx.moveTo(tip[0] - dir * ux * hs + nx * hs * 0.5, tip[1] - dir * uy * hs + ny * hs * 0.5);
+      ctx.moveTo(tip[0] - d[0] * hs + px * hs * 0.5, tip[1] - d[1] * hs + py * hs * 0.5);
       ctx.lineTo(tip[0], tip[1]);
-      ctx.lineTo(tip[0] - dir * ux * hs - nx * hs * 0.5, tip[1] - dir * uy * hs - ny * hs * 0.5);
+      ctx.lineTo(tip[0] - d[0] * hs - px * hs * 0.5, tip[1] - d[1] * hs - py * hs * 0.5);
       ctx.stroke();
     };
     const filled = o.head === 'single' || o.head === 'double';
     const trim = filled ? hs * 0.8 : 0;
-    const a = [p0[0] + (o.head === 'double' ? ux * trim : 0), p0[1] + (o.head === 'double' ? uy * trim : 0)];
-    const b = [p1[0] - ux * trim, p1[1] - uy * trim];
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    const a = [p0[0] - (o.head === 'double' ? d0[0] * trim : 0), p0[1] - (o.head === 'double' ? d0[1] * trim : 0)];
+    const b = [p1[0] - d1[0] * trim, p1[1] - d1[1] * trim];
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]);
+    if (C) ctx.quadraticCurveTo(C[0], C[1], b[0], b[1]); else ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
     ctx.setLineDash([]);
-    if (filled) { tri(p1, 1); if (o.head === 'double') tri(p0, -1); } else { open(p1, 1); if (o.head === 'openboth') open(p0, -1); }
+    if (filled) { tri(p1, d1); if (o.head === 'double') tri(p0, d0); } else { open(p1, d1); if (o.head === 'openboth') open(p0, d0); }
   }
 
   // ---- dimension line: arrows at both ends, end ticks, and the measured length written along it ----
@@ -333,6 +399,18 @@
     let d = Math.abs(Math.atan2(A[1] - V[1], A[0] - V[0]) - Math.atan2(B[1] - V[1], B[0] - V[0]));
     if (d > Math.PI) d = 2 * Math.PI - d;
     return d;
+  };
+  O.lenText = (o, len) => {
+    const unit = o.unit || 'px';
+    const k = unit === 'custom' ? (o.k || 1) : DIM_PX[unit] || 1;
+    const dec = Math.max(0, Math.min(4, o.dec == null ? 0 : o.dec | 0));
+    const lab = unit === 'custom' ? (o.ulabel || '') : unit;
+    return (len * k).toFixed(dec) + (lab ? ' ' + lab : '');
+  };
+  O.contrast = (col) => {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(col || '#000'));
+    const lum = m ? (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) : 0;
+    return lum > 150 ? '#000000' : '#ffffff';
   };
   O.dimText = (o) => {
     if (o.pts.length === 3) return (O.dimAngle(o) * 180 / Math.PI).toFixed(Math.max(0, Math.min(4, o.dec == null ? 0 : o.dec | 0))) + '°';
@@ -550,6 +628,147 @@
     if (holeF > 0 && holeF < rootF) { ctx.moveTo(cx + rx * holeF, cy); ctx.ellipse(cx, cy, rx * holeF, ry * holeF, 0, 0, Math.PI * 2, true); }
     ctx.lineJoin = 'round';
     finish(ctx, o);
+  }
+  const rcShape = (ctx, shape, x, y, w, h) => {
+    ctx.beginPath();
+    if (shape === 'ellipse') ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+    else if (shape === 'round') ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.18);
+    else ctx.rect(x, y, w, h);
+  };
+  // blur / pixelate / cover a region of the picture (and of the objects below it)
+  function drawFx(ctx, o, k) {
+    const d = PV.state && PV.state.cur;
+    if (!d || !(o.w > 1) || !(o.h > 1)) return;
+    if (o.mode === 'black') { rcShape(ctx, o.shape, o.x, o.y, o.w, o.h); ctx.fillStyle = o.fill; ctx.fill(); if (o.strokeOn && o.sw > 0) ctx.stroke(); return; }
+    const idx = d.objects.findIndex((q) => q.id === o.id);
+    const below = idx > 0 ? d.objects.slice(0, idx) : [];
+    const amt = Math.max(1, o.amt || 12);
+    const src = (x, y, w, h, sc) => {
+      const tw = Math.max(1, Math.min(4096, Math.ceil(w * sc))), th = Math.max(1, Math.min(4096, Math.ceil(h * sc)));
+      const c = U.makeCanvas(tw, th), t = c.getContext('2d');
+      t.setTransform(tw / w, 0, 0, th / h, -x * (tw / w), -y * (th / h));
+      t.fillStyle = '#ffffff'; t.fillRect(x - 1, y - 1, w + 2, h + 2);
+      t.drawImage(d.base, 0, 0);
+      if (below.length) O.renderAll(t, below, tw / w);
+      return c;
+    };
+    ctx.save();
+    rcShape(ctx, o.shape, o.x, o.y, o.w, o.h); ctx.clip();
+    if (o.mode === 'pixel') {
+      const bs = Math.max(2, amt), sw = Math.max(1, Math.ceil(o.w / bs)), sh = Math.max(1, Math.ceil(o.h / bs));
+      const small = src(o.x, o.y, sw * bs, sh * bs, 1 / bs);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(small, o.x, o.y, sw * bs, sh * bs);
+    } else {
+      const m = Math.ceil(amt * 2.2);
+      const c = src(o.x - m, o.y - m, o.w + 2 * m, o.h + 2 * m, k);
+      ctx.filter = `blur(${amt * k}px)`;
+      ctx.drawImage(c, o.x - m, o.y - m, o.w + 2 * m, o.h + 2 * m);
+    }
+    ctx.restore();
+    if (o.strokeOn && o.sw > 0) { rcShape(ctx, o.shape, o.x, o.y, o.w, o.h); ctx.stroke(); }
+  }
+  // darken everything except one area
+  function drawSpot(ctx, o, k) {
+    const d = PV.state && PV.state.cur;
+    const W = d ? d.w : 4000, H = d ? d.h : 4000, E = 6000;
+    ctx.save();
+    ctx.globalAlpha *= Math.max(0, Math.min(1, (o.dim == null ? 65 : o.dim) / 100));
+    if (o.feather > 0) ctx.filter = `blur(${o.feather * k}px)`;
+    ctx.fillStyle = o.fill;
+    ctx.beginPath(); ctx.rect(-E, -E, W + 2 * E, H + 2 * E);
+    if (o.shape === 'ellipse') ctx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.abs(o.w / 2), Math.abs(o.h / 2), 0, 0, Math.PI * 2);
+    else if (o.shape === 'round') ctx.roundRect(o.x, o.y, o.w, o.h, Math.min(o.w, o.h) * 0.18);
+    else ctx.rect(o.x, o.y, o.w, o.h);
+    ctx.fill('evenodd');
+    ctx.restore();
+  }
+  function drawBrace(ctx, o) {
+    const { x, y, w, h } = o, cy = y + h / 2;
+    ctx.beginPath();
+    if (o.style === 'square') { ctx.moveTo(x + w, y); ctx.lineTo(x, y); ctx.lineTo(x, y + h); ctx.lineTo(x + w, y + h); }
+    else if (o.style === 'round') ctx.ellipse(x + w, cy, Math.abs(w), Math.abs(h / 2), 0, Math.PI / 2, (3 * Math.PI) / 2);
+    else {
+      const q = Math.min(h * 0.18, w * 1.2), mx = x + w / 2;
+      ctx.moveTo(x + w, y); ctx.quadraticCurveTo(mx, y, mx, y + q);
+      ctx.lineTo(mx, cy - q); ctx.quadraticCurveTo(mx, cy, x, cy);
+      ctx.quadraticCurveTo(mx, cy, mx, cy + q);
+      ctx.lineTo(mx, y + h - q); ctx.quadraticCurveTo(mx, y + h, x + w, y + h);
+    }
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    finish(ctx, o, false);
+  }
+  function drawMark(ctx, o) {
+    const s = Math.min(o.w, o.h), x0 = o.x + (o.w - s) / 2, y0 = o.y + (o.h - s) / 2;
+    const P = (u, v) => [x0 + u * s, y0 + v * s];
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (o.ring) ctx.ellipse(x0 + s / 2, y0 + s / 2, s / 2, s / 2, 0, 0, Math.PI * 2);
+    const q = o.ring ? 0.28 : 0.15;
+    if (o.kind === 'cross') { let p = P(q, q); ctx.moveTo(p[0], p[1]); p = P(1 - q, 1 - q); ctx.lineTo(p[0], p[1]); p = P(1 - q, q); ctx.moveTo(p[0], p[1]); p = P(q, 1 - q); ctx.lineTo(p[0], p[1]); }
+    else { let p = P(q + 0.03, 0.52); ctx.moveTo(p[0], p[1]); p = P(0.43, 1 - q - 0.03); ctx.lineTo(p[0], p[1]); p = P(1 - q, q + 0.05); ctx.lineTo(p[0], p[1]); }
+    ctx.stroke();
+  }
+  function drawCloud(ctx, o) {
+    const { cx, cy, rx, ry } = BOX(o);
+    const n = Math.max(4, Math.round(o.bumps || 8)), pf = Math.max(0.05, Math.min(0.45, (o.pf == null ? 18 : o.pf) / 100));
+    const ri = 1 - pf, P = (a, f) => [cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f];
+    ctx.beginPath();
+    let p = P(-Math.PI / 2, ri); ctx.moveTo(p[0], p[1]);
+    for (let i = 1; i <= n; i++) {
+      const a0 = -Math.PI / 2 + ((i - 1) / n) * Math.PI * 2, a1 = -Math.PI / 2 + (i / n) * Math.PI * 2;
+      const c = P((a0 + a1) / 2, ri + pf * 1.9), e = P(a1, ri);
+      ctx.quadraticCurveTo(c[0], c[1], e[0], e[1]);
+    }
+    ctx.closePath(); ctx.lineJoin = 'round';
+    finish(ctx, o);
+  }
+  function drawWave(ctx, o) {
+    const per = Math.max(0.5, o.per || 3), cy = o.y + o.h / 2, N = Math.max(40, Math.ceil(per * 40));
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, x = o.x + o.w * t, ph = t * per * Math.PI * 2;
+      const v = o.style === 'zigzag' ? (2 / Math.PI) * Math.asin(Math.sin(ph)) : Math.sin(ph);
+      const y = cy - v * (o.h / 2);
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    finish(ctx, o, false);
+  }
+  function drawGrid(ctx, o) {
+    const c = Math.max(1, Math.round(o.cols || 4)), r = Math.max(1, Math.round(o.rows || 4));
+    ctx.beginPath();
+    for (let i = 0; i <= c; i++) { const x = o.x + (o.w * i) / c; ctx.moveTo(x, o.y); ctx.lineTo(x, o.y + o.h); }
+    for (let j = 0; j <= r; j++) { const y = o.y + (o.h * j) / r; ctx.moveTo(o.x, y); ctx.lineTo(o.x + o.w, y); }
+    finish(ctx, o, false);
+  }
+  function drawScale(ctx, o) {
+    const n = Math.max(1, Math.round(o.segs || 4)), sw = o.w / n;
+    for (let i = 0; i < n; i++) { ctx.fillStyle = i % 2 === 0 ? o.stroke : o.fill; ctx.fillRect(o.x + i * sw, o.y, sw, o.h); }
+    ctx.strokeStyle = o.stroke; ctx.lineWidth = Math.max(1, Math.min(o.sw, o.h / 3)); ctx.setLineDash([]);
+    ctx.strokeRect(o.x, o.y, o.w, o.h);
+    const fs = Math.max(6, o.fs || 22);
+    ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`; ctx.textBaseline = 'bottom'; ctx.direction = 'ltr';
+    ctx.fillStyle = o.tcol || o.stroke;
+    ctx.textAlign = 'left'; ctx.fillText('0', o.x, o.y - 4);
+    ctx.textAlign = 'right'; ctx.fillText(O.lenText(o, o.w), o.x + o.w, o.y - 4);
+  }
+  function drawPbar(ctx, o) {
+    const r = o.round ? o.h / 2 : Math.min(4, o.h / 4), v = Math.max(0, Math.min(100, o.val == null ? 65 : o.val));
+    ctx.beginPath(); ctx.roundRect(o.x, o.y, o.w, o.h, r); ctx.fillStyle = o.track || '#d9dde5'; ctx.fill();
+    if (v > 0) {
+      ctx.save(); ctx.beginPath(); ctx.roundRect(o.x, o.y, o.w, o.h, r); ctx.clip();
+      ctx.fillStyle = o.fill; ctx.beginPath(); ctx.roundRect(o.x, o.y, Math.max(o.h * 0.4, (o.w * v) / 100), o.h, r); ctx.fill();
+      ctx.restore();
+    }
+    if (o.strokeOn && o.sw > 0) { ctx.beginPath(); ctx.roundRect(o.x, o.y, o.w, o.h, r); ctx.stroke(); }
+    if (o.txt) {
+      const fs = Math.max(8, o.h * 0.62);
+      ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'ltr';
+      const onFill = (o.w * v) / 100 > o.w / 2;
+      ctx.fillStyle = O.contrast(onFill ? o.fill : (o.track || '#d9dde5'));
+      ctx.fillText(Math.round(v) + '%', o.x + o.w / 2, o.y + o.h / 2 + fs * 0.04);
+    }
   }
   const qrCache = new Map();
   function drawQr(ctx, o) {
@@ -780,6 +999,15 @@
         finish(ctx, o, false);
         break;
       case 'lens': drawLens(ctx, o, k); break;
+      case 'fx': drawFx(ctx, o, k); break;
+      case 'spot': drawSpot(ctx, o, k); break;
+      case 'brace': drawBrace(ctx, o); break;
+      case 'mark': drawMark(ctx, o); break;
+      case 'cloud': drawCloud(ctx, o); break;
+      case 'wave': drawWave(ctx, o); break;
+      case 'grid': drawGrid(ctx, o); break;
+      case 'scale': drawScale(ctx, o); break;
+      case 'pbar': drawPbar(ctx, o); break;
       case 'spiral': drawSpiral(ctx, o); break;
       case 'polar': drawPolar(ctx, o); break;
       case 'cog': drawCog(ctx, o); break;
@@ -1187,6 +1415,18 @@
   O.hit = (o, x, y, k = 1) => {
     const [lx, ly] = O.apply(O.invert(O.matrix(o)), x, y);
     const tol = 6 / k;
+    if (o.type === 'arrow' && o.bend && o.pts.length === 2) {
+      const a = o.pts[0], b = o.pts[1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
+      const cxp = (a[0] + b[0]) / 2 + nx * o.bend * len, cyp = (a[1] + b[1]) / 2 + ny * o.bend * len;
+      const reach = Math.max(tol, o.sw / 2 + tol);
+      let prev = a;
+      for (let i = 1; i <= 24; i++) {
+        const t = i / 24, u = 1 - t, qx = u * u * a[0] + 2 * u * t * cxp + t * t * b[0], qy = u * u * a[1] + 2 * u * t * cyp + t * t * b[1];
+        if (segDist(lx - o.x, ly - o.y, prev[0], prev[1], qx, qy) <= reach) return true;
+        prev = [qx, qy];
+      }
+      return false;
+    }
     if (['line', 'arrow', 'free', 'pen'].includes(o.type)) {
       const pts = flatten(o);
       const reach = Math.max(tol, o.sw / 2 + tol);

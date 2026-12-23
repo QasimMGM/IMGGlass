@@ -21,7 +21,7 @@
     const s = st();
     const o = O.make(type, Object.assign({ fill: s.fill, stroke: s.stroke, sw: s.sw, fillOn: s.fillOn, strokeOn: s.strokeOn, dash: s.dash, opacity: s.opacity,
       shadow: s.shadow, shBlur: s.shBlur, shDx: s.shDx, shDy: s.shDy, shColor: s.shColor, blur: s.blur, gradient: s.gradient, g2: s.g2, gAngle: s.gAngle, gType: s.gType || 'linear', gstops: s.gstops ? JSON.parse(JSON.stringify(s.gstops)) : null }, props || {}));
-    if (LINEISH.includes(type)) { o.stroke = s.fill; o.strokeOn = true; o.fillOn = type === 'pen' ? false : false; if (o.sw < 1) o.sw = 4; }
+    if (LINEISH.includes(type)) { o.stroke = s.stroke; o.strokeOn = true; o.fillOn = type === 'pen' ? false : false; if (o.sw < 1) o.sw = 4; }
     return o;
   }
 
@@ -36,25 +36,52 @@
   });
 
   // ======================= Draw =======================
-  const draw = { sub: 'select', sides: 5, inner: 0.45, top: 0.6, tskew: 0, pskew: 30, head: 'single', lensMag: 2.5, lensAw: 45, lensD: 0, lensStroke: null, lensSw: null, dim: { unit: 'px', dec: 0, fs: 28, ext: 24, k: 1, ulabel: '', mode: 'free', stroke: '#000000', sw: 3, tcol: '#ffffff', plate: true },
+  const draw = { sub: 'select', sides: 5, inner: 0.45, top: 0.6, tskew: 0, pskew: 30, rlv: 0, rrv: 0, rtx: 0, head: 'single', lensMag: 2.5, lensAw: 45, lensD: 0, lensStroke: null, lensSw: null, dim: { unit: 'px', dec: 0, fs: 28, ext: 24, k: 1, ulabel: '', mode: 'free', stroke: '#000000', sw: 3, tcol: '#ffffff', plate: true },
     sp: { turns: 4, a1: 0, a2: 360 }, pg: { rings: 5, spokes: 8, a1: 0, a2: 360 }, cg: { teeth: 12, holeP: 30, rootP: 78, tipP: 35, gapP: 30 }, qr: { text: '', ec: 'M', qm: 2, qfg: '#000000', qbg: '#ffffff', bgOn: true }, arcMode: 'open', a1: 200, a2: 340, radius: 0, emoji: '😀', badge: 1, penFill: true, click: 'left', hole: 0, s1: 0, s2: 360, last: {} };
   const pen = { obj: null, drag: null, cursor: null };
   let creating = null;
 
   const SUBS = [
-    ['select', 'mouse', 'sub_select'], ['pen', 'pen', 'sub_pen'], ['pencil', 'pencil', 'sub_pencil'], ['line', 'line', 'sub_line'], ['arrow', 'arrow', 'sub_arrow'], ['dim', 'dimension', 'sub_dim'], ['lens', 'lens', 'sub_lens'],
-    ['rect', 'rect', 'sub_rect'], ['ellipse', 'ellipse', 'sub_ellipse'], ['polygon', 'polygon', 'sub_polygon'], ['star', 'starshape', 'sub_star'], ['trap', 'trapezoid', 'sub_trap'], ['para', 'parallelogram', 'sub_para'],
-    ['arc', 'arc', 'sub_arc'], ['spiral', 'spiral', 'sub_spiral'], ['polar', 'polargrid', 'sub_polar'], ['cog', 'cog', 'sub_cog'],
+    ['select', 'mouse', 'sub_select'], ['pen', 'pen', 'sub_pen'], ['pencil', 'pencil', 'sub_pencil'], ['line', 'line', 'sub_line'], ['arrow', 'arrow', 'sub_arrow'],
+    ['carrow', 'curvedarrow', 'sub_carrow'], ['barrow', 'blockarrow', 'sub_barrow'], ['brace', 'brace', 'sub_brace'], ['mark', 'checkmark', 'sub_mark'],
+    ['dim', 'dimension', 'sub_dim'], ['scale', 'scalebar', 'sub_scale'], ['lens', 'lens', 'sub_lens'], ['fx', 'blurfx', 'sub_fx'], ['spot', 'spotlight', 'sub_spot'],
+    ['rect', 'rect', 'sub_rect'], ['ellipse', 'ellipse', 'sub_ellipse'], ['polygon', 'polygon', 'sub_polygon'], ['star', 'starshape', 'sub_star'],
+    ['trap', 'trapezoid', 'sub_trap'], ['para', 'parallelogram', 'sub_para'], ['rhomb', 'rhombus', 'sub_rhomb'],
+    ['heart', 'heart', 'sub_heart'], ['plus', 'plus', 'sub_plus'], ['crescent', 'crescent', 'sub_crescent'], ['cloud', 'cloud', 'sub_cloud'], ['flower', 'flower', 'sub_flower'],
+    ['arc', 'arc', 'sub_arc'], ['wave', 'wave', 'sub_wave'], ['spiral', 'spiral', 'sub_spiral'], ['polar', 'polargrid', 'sub_polar'], ['cog', 'cog', 'sub_cog'],
+    ['grid', 'gridlines', 'sub_grid'], ['pbar', 'progress', 'sub_pbar'],
     ['emoji', 'emoji', 'sub_emoji'], ['badge', 'number', 'sub_badge'], ['mouse', 'mouseobj', 'sub_mouse'], ['qr', 'qrcode', 'sub_qr'],
   ];
+  // shapes that are polygons with a `shape` id
+  const POLY_SHAPES = ['trap', 'para', 'rhomb', 'heart', 'plus', 'crescent', 'flower', 'barrow'];
 
-  function typeOf(sub) { return sub === 'pencil' ? 'free' : (sub === 'star' || sub === 'trap' || sub === 'para') ? 'polygon' : sub === 'badge' ? 'badge' : sub === 'dim' ? 'arrow' : sub; }
+  // defaults of the parameters of the newer tools; changes are remembered for the next shape of the session
+  const PM = {
+    carrow: { bend: 35 }, barrow: { bw: 50, hl: 45, dbl: false }, brace: { style: 'curly' }, mark: { kind: 'check', ring: false },
+    scale: { segs: 4 }, fx: { mode: 'blur', amt: 12, shape: 'rect' }, spot: { dim: 65, shape: 'rect', feather: 0 },
+    plus: { th: 34 }, crescent: { cut: 40, ir: 85 }, cloud: { bumps: 8, pf: 18 }, flower: { n: 8, dep: 45 },
+    wave: { per: 3, style: 'wave' }, grid: { cols: 4, rows: 4 }, pbar: { val: 65, round: true, txt: true },
+  };
+  const DEFSIZE = { barrow: [240, 120], brace: [50, 200], mark: [100, 100], scale: [300, 24], fx: [240, 140], spot: [260, 180], heart: [160, 150], plus: [140, 140], crescent: [140, 160], cloud: [240, 160], flower: [160, 160], wave: [300, 60], grid: [240, 240], pbar: [300, 32], cog: [160, 160], spiral: [160, 160], polar: [160, 160] };
+  const memKey = (o) => (o.type === 'polygon' ? o.shape : o.type === 'arrow' && !o.dim ? 'carrow' : o.type);
+
+  function typeOf(sub) { return sub === 'pencil' ? 'free' : (sub === 'star' || POLY_SHAPES.includes(sub)) ? 'polygon' : sub === 'badge' ? 'badge' : (sub === 'dim' || sub === 'carrow') ? 'arrow' : sub; }
+
 
   function startCreate(pt) {
     const sub = draw.sub;
     const type = typeOf(sub);
     const o = base(type);
-    if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (sub === 'trap') { o.shape = 'trap'; o.top = draw.top; o.skew = draw.tskew; } if (sub === 'para') { o.shape = 'para'; o.skew = draw.pskew; } }
+    if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (sub === 'trap') { o.shape = 'trap'; o.top = draw.top; o.skew = draw.tskew; } if (sub === 'para') { o.shape = 'para'; o.skew = draw.pskew; } if (sub === 'rhomb') { o.shape = 'rhomb'; o.lv = draw.rlv; o.rv = draw.rrv; o.tx = draw.rtx; } }
+    if (type === 'polygon' && POLY_SHAPES.includes(sub)) { o.shape = sub; Object.assign(o, PM[sub] || {}); }
+    if (sub === 'carrow') Object.assign(o, { bend: PM.carrow.bend / 100 });
+    if (['brace', 'mark', 'scale', 'fx', 'spot', 'cloud', 'wave', 'grid', 'pbar'].includes(type)) Object.assign(o, PM[type]);
+    if (type === 'brace' || type === 'wave' || type === 'grid' || type === 'mark') { o.strokeOn = true; o.fillOn = false; if (o.sw < 3) o.sw = 4; }
+    if (type === 'mark') { o.stroke = o.kind === 'cross' ? '#e03a3a' : '#1fa84a'; o.sw = 12; }
+    if (type === 'scale') { const D = draw.dim; Object.assign(o, { unit: D.unit, k: D.k, ulabel: D.ulabel, dec: D.dec, fs: 22, fill: '#ffffff', stroke: '#000000', sw: 2, fillOn: true, strokeOn: true }); }
+    if (type === 'fx') { o.fill = '#000000'; o.strokeOn = false; }
+    if (type === 'spot') { o.fill = '#000000'; o.strokeOn = false; }
+    if (type === 'pbar') { o.fill = '#2f7df6'; o.strokeOn = false; }
     if (type === 'rect') o.radius = draw.radius;
     if (type === 'ellipse') { o.hole = draw.hole; o.s1 = draw.s1; o.s2 = draw.s2; }
     if (type === 'arrow') o.head = draw.head;
@@ -147,6 +174,7 @@
       else if (o.type === 'line' || o.type === 'arrow') { const half = mem ? mem.len / 2 : 80; o.pts = o.dim && o.mode === 'v' ? [[a.x, a.y - half], [a.x, a.y + half]] : [[a.x - half, a.y], [a.x + half, a.y]]; }
       else if (o.type === 'emoji' || o.type === 'badge' || o.type === 'mouse') { o.w = o.h = mem ? mem.w : 64; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
       else if (mem) { o.w = mem.w; o.h = mem.h; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
+      else if (DEFSIZE[o.shape || o.type]) { const z2 = DEFSIZE[o.shape || o.type]; o.w = z2[0]; o.h = z2[1]; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
       else { o.w = o.type === 'rect' || o.type === 'ellipse' ? 180 : 150; o.h = o.type === 'rect' || o.type === 'ellipse' ? 120 : 150; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
     } else if (o.type !== 'free') {
       draw.last[o.type] = (o.type === 'line' || o.type === 'arrow') ? { len: Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) } : { w: o.w, h: o.h };
@@ -215,6 +243,35 @@
   }
   const MEMO = { spiral: () => draw.sp, polar: () => draw.pg, cog: () => draw.cg, qr: () => draw.qr };
 
+
+  // option sliders / selects of the newer tools, described as data; used for the tool's defaults and for an existing object
+  const SHAPE_OPTS = [['rect', 'fx_rect'], ['round', 'fx_round'], ['ellipse', 'fx_ellipse']];
+  const SPECS = {
+    carrow: [{ k: 'bend', label: 'bend', min: -100, max: 100, unit: '%', obj: (g) => Math.round((g('bend') || 0) * 100), conv: (v) => v / 100 }],
+    barrow: [{ k: 'bw', label: 'ba_shaft', min: 10, max: 95, unit: '%' }, { k: 'hl', label: 'ba_head', min: 10, max: 80, unit: '%' }, { k: 'dbl', label: 'ba_double', chk: true }],
+    brace: [{ k: 'style', label: 'brace_style', sel: [['curly', 'brace_curly'], ['square', 'brace_square'], ['round', 'brace_round']] }],
+    mark: [{ k: 'kind', label: 'mark_kind', sel: [['check', 'mark_check'], ['cross', 'mark_cross']] }, { k: 'ring', label: 'mark_ring', chk: true }],
+    scale: [{ k: 'unit', label: 'dim_unit', sel: [['px', 'px'], ['mm', 'mm'], ['cm', 'cm'], ['in', 'in'], ['custom', 'dim_custom']], raw: true }, { k: 'dec', label: 'dim_dec', min: 0, max: 3 }, { k: 'fs', label: 'dim_fs', min: 8, max: 120, unit: 'px' }, { k: 'segs', label: 'scale_segs', min: 1, max: 12 }],
+    fx: [{ k: 'mode', label: 'fx_mode', sel: [['blur', 'fx_blur'], ['pixel', 'fx_pixel'], ['black', 'fx_black']] }, { k: 'amt', label: 'fx_amt', min: 2, max: 80 }, { k: 'shape', label: 'fx_shape', sel: SHAPE_OPTS }],
+    spot: [{ k: 'dim', label: 'spot_dim', min: 5, max: 100, unit: '%' }, { k: 'feather', label: 'spot_feather', min: 0, max: 80, unit: 'px' }, { k: 'shape', label: 'fx_shape', sel: SHAPE_OPTS }],
+    plus: [{ k: 'th', label: 'plus_th', min: 10, max: 90, unit: '%' }],
+    crescent: [{ k: 'cut', label: 'cres_cut', min: 5, max: 95, unit: '%' }, { k: 'ir', label: 'cres_ir', min: 50, max: 100, unit: '%' }],
+    cloud: [{ k: 'bumps', label: 'cloud_bumps', min: 4, max: 20 }, { k: 'pf', label: 'cloud_pf', min: 5, max: 45, unit: '%' }],
+    flower: [{ k: 'n', label: 'flower_n', min: 3, max: 20 }, { k: 'dep', label: 'flower_dep', min: 5, max: 95, unit: '%' }],
+    wave: [{ k: 'style', label: 'wave_style', sel: [['wave', 'wave_wave'], ['zigzag', 'wave_zig']] }, { k: 'per', label: 'wave_per', min: 1, max: 20, step: 0.5 }],
+    grid: [{ k: 'cols', label: 'cols', min: 1, max: 40 }, { k: 'rows', label: 'rows', min: 1, max: 40 }],
+    pbar: [{ k: 'val', label: 'pbar_val', min: 0, max: 100, unit: '%' }, { k: 'round', label: 'pbar_round', chk: true }, { k: 'txt', label: 'pbar_txt', chk: true }],
+  };
+  function specOptions(key, get, set, commit) {
+    const w = h('div');
+    (SPECS[key] || []).forEach((sp) => {
+      const cur = () => (sp.obj ? sp.obj(get) : get(sp.k));
+      if (sp.chk) w.appendChild(ui().check({ label: t(sp.label), value: !!get(sp.k), onChange: (v) => { set(sp.k, v); commit(); } }).el);
+      else if (sp.sel) w.appendChild(ui().select({ label: t(sp.label), value: get(sp.k), onChange: (v) => { set(sp.k, v); commit(); }, options: sp.sel.map(([v, l]) => ({ v, l: sp.raw && !/_/.test(l) ? l : t(l) })) }).el);
+      else w.appendChild(ui().slider({ label: t(sp.label), min: sp.min, max: sp.max, step: sp.step || 1, value: sp.obj ? sp.obj(get) : get(sp.k), unit: sp.unit || '', onInput: (v) => set(sp.k, sp.conv ? sp.conv(v) : v), onChange: commit }).el);
+    });
+    return w;
+  }
   function dimOptions(get, set, commit, withAngle) {
     const w = h('div');
     const D = draw.dim;
@@ -238,11 +295,28 @@
     if (o.type === 'polygon' && o.shape === 'trap') {
       wrap.appendChild(ui().slider({ label: t('trap_top'), min: 0, max: 100, value: Math.round(o.top * 100), unit: '%', onInput: (v) => { draw.top = v / 100; OE.mutate((q) => { q.top = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
       wrap.appendChild(ui().slider({ label: t('trap_skew'), min: -100, max: 100, value: Math.round(o.skew || 0), unit: '%', onInput: (v) => { draw.tskew = v; OE.mutate((q) => { q.skew = v; }); }, onChange: () => OE.commit('edit') }).el);
+    } else if (o.type === 'polygon' && o.shape === 'rhomb') {
+      [['lv', 'rh_left', 'rlv'], ['rv', 'rh_right', 'rrv'], ['tx', 'rh_top', 'rtx']].forEach(([k, lab, mem]) => wrap.appendChild(ui().slider({ label: t(lab), min: -90, max: 90, value: Math.round(o[k] || 0), unit: '%', onInput: (v) => { draw[mem] = v; OE.mutate((q) => { q[k] = v; }); }, onChange: () => OE.commit('edit') }).el));
     } else if (o.type === 'polygon' && o.shape === 'para') {
       wrap.appendChild(ui().slider({ label: t('trap_skew'), min: -80, max: 80, value: Math.round(o.skew), unit: '%', onInput: (v) => { draw.pskew = v; OE.mutate((q) => { q.skew = v; }); }, onChange: () => OE.commit('edit') }).el);
     } else if (o.type === 'polygon') {
       wrap.appendChild(ui().slider({ label: t('sides'), min: 3, max: 16, value: o.sides, onInput: (v) => { draw.sides = v; OE.mutate((q) => { q.sides = v; }); }, onChange: () => OE.commit('edit') }).el);
       if (o.star) wrap.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(o.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; OE.mutate((q) => { q.inner = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
+    }
+    const sk = memKey(o);
+    if (SPECS[sk] && !(o.type === 'arrow' && o.dim)) {
+      wrap.appendChild(specOptions(sk, (k) => (k === 'bend' ? (o.bend || 0) : o[k]), (k, v) => {
+        if (PM[sk]) PM[sk][k] = k === 'bend' ? Math.round(v * 100) : v;
+        OE.mutate((q) => { q[k] = v; });
+      }, () => OE.commit('edit')));
+      if (o.type === 'scale') wrap.appendChild(ui().btn({ icon: 'dimension', label: t('dim_calibrate'), title: t('dim_calibrate_hint'), cls: 'compact', onClick: async () => {
+        const v = await ui().prompt(t('dim_calibrate_q'), '');
+        const m = /^\s*([0-9.,٠-٩٫]+)\s*(.*)$/.exec(String(v || '').replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 1632).replace(/[٫,]/g, '.'));
+        if (!m || !(parseFloat(m[1]) > 0) || o.w < 1) return;
+        const k2 = parseFloat(m[1]) / o.w, lab = m[2].trim();
+        Object.assign(draw.dim, { unit: 'custom', k: k2, ulabel: lab });
+        OE.mutate((q) => { if (q.type === 'scale') { q.unit = 'custom'; q.k = k2; q.ulabel = lab; } }); OE.commit('edit'); PV.tools.renderPanel();
+      } }));
     }
     if (['spiral', 'polar', 'cog', 'qr', 'lens'].includes(o.type)) {
       wrap.appendChild(paramOptions(o.type, (k) => o[k], (k, v) => {
@@ -316,9 +390,11 @@
         const s = draw.sub;
         if (s === 'rect') opts.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: draw.radius, onInput: (v) => { draw.radius = v; } }).el);
         if (s === 'trap') { opts.appendChild(ui().slider({ label: t('trap_top'), min: 0, max: 100, value: Math.round(draw.top * 100), unit: '%', onInput: (v) => { draw.top = v / 100; } }).el); opts.appendChild(ui().slider({ label: t('trap_skew'), min: -100, max: 100, value: draw.tskew, unit: '%', onInput: (v) => { draw.tskew = v; } }).el); }
+        if (s === 'rhomb') [['rlv', 'rh_left'], ['rrv', 'rh_right'], ['rtx', 'rh_top']].forEach(([mem, lab]) => opts.appendChild(ui().slider({ label: t(lab), min: -90, max: 90, value: draw[mem], unit: '%', onInput: (v) => { draw[mem] = v; } }).el));
         if (s === 'para') opts.appendChild(ui().slider({ label: t('trap_skew'), min: -80, max: 80, value: draw.pskew, unit: '%', onInput: (v) => { draw.pskew = v; } }).el);
         if (s === 'polygon' || s === 'star') opts.appendChild(ui().slider({ label: t('sides'), min: 3, max: 16, value: Math.max(draw.sides, 3), onInput: (v) => { draw.sides = v; } }).el);
         if (s === 'star') opts.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(draw.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; } }).el);
+        if (SPECS[s]) opts.appendChild(specOptions(s, (k) => (k === 'bend' ? PM.carrow.bend / 100 : PM[s][k]), (k, v) => { PM[s][k] = k === 'bend' ? Math.round(v * 100) : v; }, () => {}));
         if (['spiral', 'polar', 'cog', 'qr'].includes(s)) opts.appendChild(paramOptions(s, (k) => MEMO[s]()[k], (k, v) => { MEMO[s]()[k] = v; }, () => {}));
         if (s === 'lens') opts.appendChild(paramOptions('lens', (k) => (k === 'mag' ? draw.lensMag : draw.lensAw), (k, v) => { if (k === 'mag') draw.lensMag = v; else draw.lensAw = v; }, () => {}));
         if (s === 'dim') opts.appendChild(dimOptions((k) => draw.dim[k], () => {}, () => {}, true));
