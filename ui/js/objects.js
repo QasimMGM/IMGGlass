@@ -556,12 +556,53 @@
 
   // ---------- pattern: copies of one object spread over the picture, always following the original ----------
   // The object itself carries `o.pat`; the copies are never stored, they are drawn from the original every time.
-  O.patDefaults = () => ({ mode: 'grid', gx: 20, gy: 20, ang: 0, off: 0, n: 30, cx: 50, cy: 50, turn: true, vs: 0, vr: 0, vo: 0, seed: 1 });
+  // Per-copy changes live in pat.ov[key]; the area the copies are limited to in pat.reg / pat.rid / pat.rm.
+  O.patDefaults = () => ({
+    mode: 'count', cols: 6, rows: 5, gx: 20, gy: 20, ang: 0, off: 0, n: 30, cx: 50, cy: 50, turn: true,
+    vs: 0, vr: 0, vo: 0, seed: 1, fx: false, fy: false, reg: 'image', rid: null, rm: null, pid: null, orient: true, ov: {},
+  });
   O.PAT_MAX = 4000;
+  O.maskStore = new Map(); // saved copies of selection masks used as pattern areas
   const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const byId = (id) => { const d = PV.state && PV.state.cur; return d ? d.objects.find((q) => q.id === id) : null; };
+  O.byId = byId;
   // world position of the original's centre = the point every copy is placed relative to
   O.patCentre = (o) => O.apply(O.matrix(o), o.x + o.w / 2, o.y + o.h / 2);
-  // list of copies: { dx, dy, th (radians), sc, al } relative to the original; W,H = picture size
+  // an object's outline as a world polyline { pts, closed } (for "pattern along a path"), or null when it has none
+  O.pathOf = (q) => {
+    if (!q) return null;
+    let pts = null, closed = false;
+    if (['line', 'arrow', 'free', 'pen'].includes(q.type)) { pts = flatten(q); closed = q.type === 'pen' && !!q.closed; }
+    else if (q.type === 'ellipse') {
+      pts = []; for (let i = 0; i < 120; i++) { const a = (i / 120) * Math.PI * 2; pts.push([q.x + q.w / 2 + Math.cos(a) * q.w / 2, q.y + q.h / 2 + Math.sin(a) * q.h / 2]); }
+      closed = true;
+    } else if (q.type === 'polygon') { pts = polyPoints(q); closed = true; }
+    else if (['rect', 'image', 'text'].includes(q.type)) { pts = [[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]]; closed = true; }
+    if (!pts || pts.length < 2) return null;
+    const m = O.matrix(q);
+    return { pts: pts.map((p) => O.apply(m, p[0], p[1])), closed };
+  };
+  const along = (path, n) => {
+    const P = path.pts.slice();
+    if (path.closed) P.push(P[0]);
+    const len = [0];
+    for (let i = 1; i < P.length; i++) len.push(len[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const L = len[len.length - 1];
+    const res = [];
+    if (L <= 0) return res;
+    const step = path.closed ? L / n : L / Math.max(1, n - 1);
+    let seg = 1;
+    for (let i = 0; i < n; i++) {
+      const sdist = Math.min(L, i * step);
+      while (seg < P.length - 1 && len[seg] < sdist) seg++;
+      const l0 = len[seg - 1], l1 = len[seg] || l0 + 1e-9;
+      const u = Math.max(0, Math.min(1, (sdist - l0) / (l1 - l0 || 1)));
+      const a = P[seg - 1], b = P[seg];
+      res.push({ x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) });
+    }
+    return res;
+  };
+  // list of copies: { key, dx, dy, th (radians), sc, al, fx, fy, hide } relative to the original; W,H = picture size
   O.patInstances = (o, W, H) => {
     const P = Object.assign(O.patDefaults(), o.pat || {});
     const bb = O.aabb(o), [wx, wy] = O.patCentre(o);
@@ -570,21 +611,31 @@
     const vary = (idx) => {
       const r = rng(P.seed * 7919 + idx * 131 + 17);
       const a = r(), b = r(), c = r();
-      return {
-        sc: Math.max(0.1, 1 + (a * 2 - 1) * P.vs / 100),
-        th: (b * 2 - 1) * P.vr * Math.PI / 180,
-        al: Math.max(0, 1 - c * P.vo / 100),
-      };
+      return { sc: Math.max(0.1, 1 + (a * 2 - 1) * P.vs / 100), th: (b * 2 - 1) * P.vr * Math.PI / 180, al: Math.max(0, 1 - c * P.vo / 100) };
     };
     const reach = Math.hypot(bb.w, bb.h) / 2;
     const visible = (x, y, sc) => x + reach * sc > 0 && x - reach * sc < W && y + reach * sc > 0 && y - reach * sc < H;
-    const push = (dx, dy, th, idx) => {
+    // parity decides which copies are mirrored ("every second copy")
+    const add = (key, dx, dy, th, idx, parity, cull) => {
       const v = vary(idx);
-      if (!visible(wx + dx, wy + dy, v.sc)) return;
+      if (cull && !visible(wx + dx, wy + dy, v.sc)) return;
       if (out.length >= O.PAT_MAX) { tooMany = true; return; }
-      out.push({ dx, dy, th: th + v.th, sc: v.sc, al: v.al });
+      const q = { key, dx, dy, th: th + v.th, sc: v.sc, al: v.al, fx: !!(P.fx && parity), fy: !!(P.fy && parity), hide: false };
+      const ov = P.ov && P.ov[key];
+      if (ov) {
+        q.dx += ov.dx || 0; q.dy += ov.dy || 0; q.th += ((ov.th || 0) * Math.PI) / 180; q.sc *= ov.sc || 1; q.hide = !!ov.hide;
+      }
+      out.push(q);
     };
-    if (P.mode === 'grid' || P.mode === 'diag') {
+    const par = (i, j) => (((i + j) % 2) + 2) % 2 === 1;
+    if (P.mode === 'count') {
+      const sx = bb.w + P.gx, sy = bb.h + P.gy;
+      const nc = Math.max(1, Math.min(100, Math.round(P.cols))), nr = Math.max(1, Math.min(100, Math.round(P.rows)));
+      for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) {
+        if (i === 0 && j === 0) continue;
+        add(i + ',' + j, i * sx, j * sy, 0, j * nc + i + 1, par(i, j), false);
+      }
+    } else if (P.mode === 'grid' || P.mode === 'diag') {
       const sx = Math.max(4, bb.w + P.gx), sy = Math.max(4, bb.h + P.gy);
       const a = P.mode === 'diag' ? U.rad(P.ang) : 0, ca = Math.cos(a), sa = Math.sin(a);
       let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
@@ -601,23 +652,52 @@
         for (let i = i0; i <= i1; i++) {
           if (i === 0 && j === 0) continue;
           const lx = (i + shift) * sx, ly = j * sy;
-          push(lx * ca - ly * sa, lx * sa + ly * ca, 0, ++idx);
+          add(i + ',' + j, lx * ca - ly * sa, lx * sa + ly * ca, 0, ++idx, par(i, j), true);
         }
       }
     } else if (P.mode === 'random') {
       const r = rng(P.seed * 104729 + 3);
       const n = Math.max(1, Math.round(P.n));
-      for (let i = 0; i < n; i++) { const rx = r() * W, ry = r() * H; push(rx - wx, ry - wy, 0, i + 1); }
+      for (let i = 0; i < n; i++) { const rx = r() * W, ry = r() * H; add('#' + (i + 1), rx - wx, ry - wy, 0, i + 1, (i + 1) % 2 === 1, true); }
     } else if (P.mode === 'circ') {
       const n = Math.max(2, Math.round(P.n));
       const cx = W * P.cx / 100, cy = H * P.cy / 100;
       for (let i = 1; i < n; i++) {
         const f = (Math.PI * 2 * i) / n, c = Math.cos(f), s = Math.sin(f);
         const rx = wx - cx, ry = wy - cy;
-        push(rx * c - ry * s + cx - wx, rx * s + ry * c + cy - wy, P.turn ? f : 0, i);
+        add('#' + i, rx * c - ry * s + cx - wx, rx * s + ry * c + cy - wy, P.turn ? f : 0, i, i % 2 === 1, true);
+      }
+    } else if (P.mode === 'path') {
+      const path = O.pathOf(byId(P.pid));
+      if (path) {
+        const n = Math.max(2, Math.min(O.PAT_MAX, Math.round(P.n)));
+        const pts = along(path, n);
+        pts.slice(1).forEach((q, i) => add('#' + (i + 1), q.x - pts[0].x, q.y - pts[0].y, P.orient ? q.ang - pts[0].ang : 0, i + 1, (i + 1) % 2 === 1, false));
       }
     }
     return { list: out, tooMany };
+  };
+  // the area the copies are limited to: { x, y, w, h, shape | mask } or null (whole picture)
+  O.patRegion = (o, W, H) => {
+    const P = o.pat || {};
+    if (P.reg === 'shape') {
+      const q = byId(P.rid);
+      if (!q || q.id === o.id) return null;
+      const b = O.aabb(q);
+      const x = Math.max(0, Math.floor(b.x - 2)), y = Math.max(0, Math.floor(b.y - 2));
+      return { x, y, w: Math.max(1, Math.min(W, Math.ceil(b.x + b.w + 2)) - x), h: Math.max(1, Math.min(H, Math.ceil(b.y + b.h + 2)) - y), shape: q };
+    }
+    if (P.reg === 'sel') {
+      const m = O.maskStore.get(P.rm);
+      if (m) return { x: 0, y: 0, w: W, h: H, mask: m };
+    }
+    return null;
+  };
+  // transform that puts the picture of the original at the place of one copy
+  const instApply = (ctx, q, wx, wy) => {
+    ctx.translate(wx + q.dx, wy + q.dy);
+    ctx.rotate(q.th);
+    ctx.scale((q.fx ? -1 : 1) * q.sc, (q.fy ? -1 : 1) * q.sc);
   };
   // cached picture of the original (without the pattern), so thousands of copies stay fast
   const patCache = { key: '', tile: null };
@@ -641,57 +721,130 @@
     patCache.tile = { cv, ox: bb.x - pad, oy: bb.y - pad, w: cv.width / sc, h: cv.height / sc };
     return patCache.tile;
   }
+  const stamp = (ctx, o, list, tile) => {
+    const [wx, wy] = O.patCentre(o);
+    list.forEach((q) => {
+      if (q.hide) return;
+      ctx.save();
+      instApply(ctx, q, wx, wy);
+      ctx.globalAlpha *= q.al;
+      ctx.drawImage(tile.cv, tile.ox - wx, tile.oy - wy, tile.w, tile.h);
+      ctx.restore();
+    });
+  };
   O.render = function (ctx, o, k = 1) {
     if (!o.pat) { O.renderOne(ctx, o, k); return; }
     const d = PV.state && PV.state.cur;
     const W = d ? d.w : 4000, H = d ? d.h : 4000;
-    const inst = O.patInstances(o, W, H).list;
-    if (inst.length) {
+    const list = O.patInstances(o, W, H).list;
+    if (list.length) {
       const tile = patTile(o, k);
-      const [wx, wy] = O.patCentre(o);
+      const reg = O.patRegion(o, W, H);
       ctx.save();
-      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();   // copies stay inside the picture
-      inst.forEach((q) => {
-        ctx.save();
-        ctx.translate(wx + q.dx, wy + q.dy);
-        ctx.rotate(q.th);
-        ctx.scale(q.sc, q.sc);
-        ctx.globalAlpha *= q.al;
-        ctx.drawImage(tile.cv, tile.ox - wx, tile.oy - wy, tile.w, tile.h);
-        ctx.restore();
-      });
+      if (!reg) {
+        ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();   // copies stay inside the picture
+        stamp(ctx, o, list, tile);
+      } else {
+        const s = Math.max(0.25, Math.min(k, 2));
+        const tmp = U.makeCanvas(Math.max(1, Math.ceil(reg.w * s)), Math.max(1, Math.ceil(reg.h * s)));
+        const tc = tmp.getContext('2d');
+        tc.scale(s, s); tc.translate(-reg.x, -reg.y);
+        stamp(tc, o, list, tile);
+        tc.globalCompositeOperation = 'destination-in';
+        if (reg.mask) tc.drawImage(reg.mask, 0, 0);
+        else {
+          const m = Object.assign({}, reg.shape, { pat: null, fill: '#000000', fillOn: true, strokeOn: false, shadow: false, blur: 0, opacity: 1, fillMode: 'solid', gradient: false });
+          O.renderOne(tc, m, s);
+        }
+        ctx.drawImage(tmp, reg.x, reg.y, reg.w, reg.h);
+      }
       ctx.restore();
     }
     O.renderOne(ctx, o, k);
   };
-  // turn the copies into ordinary separate objects (the original stays where it is, without the pattern)
-  O.patBreak = (o, W, H) => {
-    const list = O.patInstances(o, W, H).list;
+  // which copy lies under the point? (the original itself is not counted) -> key or null
+  O.hitCopy = (o, x, y, k = 1) => {
+    if (!o.pat) return null;
+    const d = PV.state && PV.state.cur;
+    const W = d ? d.w : 4000, H = d ? d.h : 4000;
     const [wx, wy] = O.patCentre(o);
-    const out = [];
-    list.forEach((q) => {
-      const c = O.clone(o);
-      c.id = U.uid(); c.pat = null;
-      const cxl = c.x + c.w / 2, cyl = c.y + c.h / 2;
-      if (Math.abs(q.sc - 1) > 1e-6) {
-        O.scaleGeom(c, q.sc, q.sc);
-        c.x = cxl - (c.w * q.sc) / 2; c.y = cyl - (c.h * q.sc) / 2;
-        c.w *= q.sc; c.h *= q.sc;
-        if (c.sw != null) c.sw *= q.sc;
-        if (c.type === 'text') c.size *= q.sc;
-        if (c.radius) c.radius *= q.sc;
+    const base = Object.assign({}, o, { pat: null });
+    const list = O.patInstances(o, W, H).list;
+    const reg = O.patRegion(o, W, H);
+    for (let i = list.length - 1; i >= 0; i--) {
+      const q = list[i];
+      if (q.hide) continue;
+      let vx = x - (wx + q.dx), vy = y - (wy + q.dy);
+      const c = Math.cos(-q.th), s = Math.sin(-q.th);
+      const rx = vx * c - vy * s, ry = vx * s + vy * c;
+      const px = wx + rx / ((q.fx ? -1 : 1) * q.sc), py = wy + ry / ((q.fy ? -1 : 1) * q.sc);
+      if (!O.hit(base, px, py, k)) continue;
+      if (reg) {
+        if (x < reg.x || y < reg.y || x > reg.x + reg.w || y > reg.y + reg.h) continue;
+        if (reg.mask) { const a = reg.mask.getContext('2d').getImageData(Math.max(0, Math.min(W - 1, Math.round(x))), Math.max(0, Math.min(H - 1, Math.round(y))), 1, 1).data[3]; if (a < 20) continue; }
+        else if (!O.hit(Object.assign({}, reg.shape, { pat: null }), x, y, k)) continue;
       }
-      c.pivot = null;
-      c.rot = Math.round(((((c.rot || 0) + (q.th * 180) / Math.PI) % 360) + 360) % 360 * 100) / 100;
-      if (q.al < 1) c.opacity = (c.opacity == null ? 1 : c.opacity) * q.al;
-      O.sync(c);
-      const w1 = O.apply(O.matrix(c), c.x + c.w / 2, c.y + c.h / 2);
-      c.tx = (c.tx || 0) + (wx + q.dx - w1[0]);
-      c.ty = (c.ty || 0) + (wy + q.dy - w1[1]);
-      out.push(c);
-    });
-    return out;
+      if (x < 0 || y < 0 || x > W || y > H) continue;
+      return q.key;
+    }
+    return null;
   };
+  // outline of one copy (for the highlight frame): 4 world points
+  O.patCopyCorners = (o, key) => {
+    const d = PV.state && PV.state.cur;
+    const q = O.patInstances(o, d ? d.w : 4000, d ? d.h : 4000).list.find((z) => z.key === key);
+    if (!q) return null;
+    const [wx, wy] = O.patCentre(o);
+    const c = Math.cos(q.th), s = Math.sin(q.th);
+    return O.corners(o).map(([px, py]) => {
+      const ux = (px - wx) * (q.fx ? -1 : 1) * q.sc, uy = (py - wy) * (q.fy ? -1 : 1) * q.sc;
+      return [wx + q.dx + ux * c - uy * s, wy + q.dy + ux * s + uy * c];
+    });
+  };
+  // one copy as a separate object: a normal vector object, or (when mirrored) a picture
+  O.patBreakOne = (o, q, W, H) => {
+    const [wx, wy] = O.patCentre(o);
+    if (q.fx || q.fy) {
+      const tile = patTile(o, 2);
+      const m = [Math.cos(q.th) * q.sc * (q.fx ? -1 : 1), Math.sin(q.th) * q.sc * (q.fx ? -1 : 1), -Math.sin(q.th) * q.sc * (q.fy ? -1 : 1), Math.cos(q.th) * q.sc * (q.fy ? -1 : 1)];
+      const xs = [], ys = [];
+      [[tile.ox, tile.oy], [tile.ox + tile.w, tile.oy], [tile.ox + tile.w, tile.oy + tile.h], [tile.ox, tile.oy + tile.h]].forEach(([px, py]) => {
+        const lx = px - wx, ly = py - wy;
+        xs.push(wx + q.dx + m[0] * lx + m[2] * ly); ys.push(wy + q.dy + m[1] * lx + m[3] * ly);
+      });
+      const bx = Math.floor(Math.min(...xs)), by = Math.floor(Math.min(...ys));
+      const bw = Math.max(1, Math.ceil(Math.max(...xs)) - bx), bh = Math.max(1, Math.ceil(Math.max(...ys)) - by);
+      const cv = U.makeCanvas(Math.min(4096, bw * 2), Math.min(4096, bh * 2));
+      const c = cv.getContext('2d');
+      c.scale(cv.width / bw, cv.height / bh);
+      c.translate(-bx, -by);
+      c.globalAlpha = q.al;
+      instApply(c, q, wx, wy);
+      c.drawImage(tile.cv, tile.ox - wx, tile.oy - wy, tile.w, tile.h);
+      return O.make('image', { x: bx, y: by, w: bw, h: bh, img: cv, strokeOn: false, shadow: false });
+    }
+    const c = O.clone(o);
+    c.id = U.uid(); c.pat = null;
+    const cxl = c.x + c.w / 2, cyl = c.y + c.h / 2;
+    if (Math.abs(q.sc - 1) > 1e-6) {
+      O.scaleGeom(c, q.sc, q.sc);
+      c.x = cxl - (c.w * q.sc) / 2; c.y = cyl - (c.h * q.sc) / 2;
+      c.w *= q.sc; c.h *= q.sc;
+      if (c.sw != null) c.sw *= q.sc;
+      if (c.type === 'text') c.size *= q.sc;
+      if (c.radius) c.radius *= q.sc;
+    }
+    c.pivot = null;
+    c.rot = Math.round(((((c.rot || 0) + (q.th * 180) / Math.PI) % 360) + 360) % 360 * 100) / 100;
+    if (q.al < 1) c.opacity = (c.opacity == null ? 1 : c.opacity) * q.al;
+    O.sync(c);
+    const w1 = O.apply(O.matrix(c), c.x + c.w / 2, c.y + c.h / 2);
+    c.tx = (c.tx || 0) + (wx + q.dx - w1[0]);
+    c.ty = (c.ty || 0) + (wy + q.dy - w1[1]);
+    return c;
+  };
+  // turn all the copies into ordinary separate objects (the original stays where it is, without the pattern)
+  O.patBreak = (o, W, H) => O.patInstances(o, W, H).list.filter((q) => !q.hide).map((q) => O.patBreakOne(o, q, W, H));
 
   O.renderAll = (ctx, list, k = 1) => list.forEach((o) => O.render(ctx, o, k));
 

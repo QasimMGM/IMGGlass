@@ -75,7 +75,7 @@
       o.x = a.x - s / 2; o.y = a.y - s / 2; o.w = s; o.h = s;
     } else {
       let w = b.x - a.x, hh = b.y - a.y;
-      if (e.shiftKey || c.type === 'polygon') { const k = Math.max(Math.abs(w), Math.abs(hh)); w = Math.sign(w || 1) * k; hh = Math.sign(hh || 1) * k; }
+      if (e.shiftKey) { const k = Math.max(Math.abs(w), Math.abs(hh)); w = Math.sign(w || 1) * k; hh = Math.sign(hh || 1) * k; }
       // Ctrl: drawn from the centre (the start point stays in the middle)
       if (e.ctrlKey) { o.x = a.x - Math.abs(w); o.y = a.y - Math.abs(hh); o.w = 2 * Math.abs(w); o.h = 2 * Math.abs(hh); }
       else { o.x = Math.min(a.x, a.x + w); o.y = Math.min(a.y, a.y + hh); o.w = Math.abs(w); o.h = Math.abs(hh); }

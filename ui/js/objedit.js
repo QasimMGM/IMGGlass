@@ -175,6 +175,18 @@
   };
 
   // double click: reset the pivot, or jump to the tool that owns the object under the cursor
+  OE.detachCopy = (o, key) => {
+    const d = doc();
+    const q = O.patInstances(o, d.w, d.h).list.find((z) => z.key === key);
+    if (!q) return;
+    const c = O.patBreakOne(o, q, d.w, d.h);
+    d.objects.splice(d.objects.indexOf(o) + 1, 0, c);
+    o.pat.ov = o.pat.ov || {};
+    o.pat.ov[key] = Object.assign(o.pat.ov[key] || {}, { hide: true });
+    d.commit('pattern detach');
+    OE.setSel([c.id]);
+    PV.viewer.requestRender();
+  };
   OE.dblClick = (pt) => {
     const d = doc();
     const z = d.zoom;
@@ -185,6 +197,11 @@
     }
     for (let i = d.objects.length - 1; i >= 0; i--) {
       const o = d.objects[i];
+      if (o.pat && !O.hit(o, pt.x, pt.y, z)) {
+        // double click on a copy of a pattern: it leaves the pattern and becomes an ordinary object with the usual handles
+        const key = O.hitCopy(o, pt.x, pt.y, z);
+        if (key) { OE.detachCopy(o, key); return true; }
+      }
       if (!O.hit(o, pt.x, pt.y, z)) continue;
       OE.setSel([o.id]);
       const want = o.type === 'text' || o.type === 'table' ? 'text' : o.type === 'image' ? 'image' : 'draw';
@@ -238,7 +255,8 @@
     if (opts.onlyHandles) return false;
     for (let i = d.objects.length - 1; i >= 0; i--) {
       const o = d.objects[i];
-      if (O.hit(o, pt.x, pt.y, z)) {
+      // a click on a copy of a pattern counts as a click on the original
+      if (O.hit(o, pt.x, pt.y, z) || (o.pat && O.hitCopy(o, pt.x, pt.y, z))) {
         let ids = d.sel.slice();
         if (e.shiftKey) ids = ids.includes(o.id) ? ids.filter((x) => x !== o.id) : ids.concat(o.id);
         else if (!ids.includes(o.id)) ids = [o.id];
@@ -632,41 +650,87 @@
   };
 
   // ---------- pattern: copies of the selected object spread over the picture ----------
+  const typeName = (q) => { const k = 'sub_' + q.type; const v = PV.t(k); return v === k ? q.type : v; };
   const patternBlock = () => {
     const d = doc();
     const box = h('div');
+    const redraw = () => { PV.viewer.requestRender(); };
     const build = () => {
       box.innerHTML = '';
       const o = OE.single();
-      if (!o || o.type === 'pen' && !o.anchors.length) return;
+      if (!o) return;
       if (!o.pat) {
-        box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern'), icon: 'pattern', title: t('pattern_tip'), onClick: () => { o.pat = O.patDefaults(); d.commit('pattern'); PV.viewer.requestRender(); build(); } })));
+        box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern'), icon: 'pattern', title: t('pattern_tip'), onClick: () => { o.pat = O.patDefaults(); OE.patCur = null; d.commit('pattern'); redraw(); build(); } })));
         return;
       }
       const P = o.pat;
+      P.ov = P.ov || {};
       const info = h('div', { class: 'hint' });
       const upd = () => {
         const r = O.patInstances(o, d.w, d.h);
-        info.textContent = t('pattern_count', r.list.length + 1) + (r.tooMany ? ' — ' + t('pattern_toomany', O.PAT_MAX) : '');
+        info.textContent = t('pattern_count', r.list.filter((q) => !q.hide).length + 1) + (r.tooMany ? ' — ' + t('pattern_toomany', O.PAT_MAX) : '');
       };
-      const live = () => { PV.viewer.requestRender(); upd(); };
+      const live = () => { redraw(); upd(); };
       const sl = (label, key, min, max, unit) => ui().slider({ label: t(label), min, max, value: P[key], unit: unit || '', onInput: (v) => { P[key] = v; live(); }, onChange: () => d.commit('pattern') }).el;
-      const mode = ui().select({ label: t('pattern_mode'), value: P.mode, options: [
-        { v: 'grid', l: t('pattern_grid') }, { v: 'diag', l: t('pattern_diag') }, { v: 'random', l: t('pattern_random') }, { v: 'circ', l: t('pattern_circ') }],
-      onChange: (v) => { P.mode = v; if (v === 'diag' && !P.ang) P.ang = 45; d.commit('pattern'); PV.viewer.requestRender(); build(); } });
-      box.appendChild(mode.el);
-      if (P.mode === 'grid' || P.mode === 'diag') {
+      const ck = (label, key) => ui().check({ label: t(label), value: !!P[key], onChange: (v) => { P[key] = v; d.commit('pattern'); live(); } }).el;
+      const others = d.objects.filter((q) => q.id !== o.id);
+      const pick = (label, list, cur, onPick) => ui().select({
+        label: t(label), value: cur || '', options: [{ v: '', l: '—' }].concat(list.map((q) => ({ v: q.id, l: `${d.objects.indexOf(q) + 1} · ${typeName(q)}` }))),
+        onChange: (v) => onPick(v || null),
+      }).el;
+      const moveToStart = () => {
+        const path = O.pathOf(O.byId(P.pid));
+        if (!path) return;
+        const [cx, cy] = O.patCentre(o), p0 = path.pts[0];
+        o.tx = (o.tx || 0) + (p0[0] - cx); o.ty = (o.ty || 0) + (p0[1] - cy);
+      };
+      box.appendChild(ui().select({ label: t('pattern_mode'), value: P.mode, options: [
+        { v: 'count', l: t('pattern_count_mode') }, { v: 'grid', l: t('pattern_grid') }, { v: 'diag', l: t('pattern_diag') },
+        { v: 'random', l: t('pattern_random') }, { v: 'circ', l: t('pattern_circ') }, { v: 'path', l: t('pattern_path') }],
+      onChange: (v) => { P.mode = v; if (v === 'diag' && !P.ang) P.ang = 45; if (v === 'path' && P.n > 100) P.n = 12; P.ov = {}; OE.patCur = null; d.commit('pattern'); redraw(); build(); PV.bus.emit('selchanged'); } }).el);
+      if (P.mode === 'count') {
+        box.appendChild(sl('pattern_cols', 'cols', 1, 50));
+        box.appendChild(sl('pattern_rows', 'rows', 1, 50));
+        box.appendChild(sl('pattern_gx', 'gx', -200, 400, 'px'));
+        box.appendChild(sl('pattern_gy', 'gy', -200, 400, 'px'));
+        // where the first copy (the original) sits, measured from the top-left corner of the picture
+        const b0 = O.aabb(o);
+        const mv = (axis) => (v) => { const b = O.aabb(o); if (axis === 'x') o.tx = (o.tx || 0) + (v - b.x); else o.ty = (o.ty || 0) + (v - b.y); live(); };
+        box.appendChild(ui().slider({ label: t('pattern_startx'), min: 0, max: d.w, value: Math.round(b0.x), unit: 'px', onInput: mv('x'), onChange: () => d.commit('pattern') }).el);
+        box.appendChild(ui().slider({ label: t('pattern_starty'), min: 0, max: d.h, value: Math.round(b0.y), unit: 'px', onInput: mv('y'), onChange: () => d.commit('pattern') }).el);
+        box.appendChild(h('div', { class: 'hint' }, t('pattern_start_hint')));
+      } else if (P.mode === 'grid' || P.mode === 'diag') {
         box.appendChild(sl('pattern_gx', 'gx', -200, 400, 'px'));
         box.appendChild(sl('pattern_gy', 'gy', -200, 400, 'px'));
         if (P.mode === 'diag') box.appendChild(sl('pattern_angle', 'ang', -90, 90, '°'));
         box.appendChild(sl('pattern_brick', 'off', 0, 100, '%'));
       } else if (P.mode === 'random') {
         box.appendChild(sl('pattern_n', 'n', 1, 500));
-      } else {
+      } else if (P.mode === 'circ') {
         box.appendChild(sl('pattern_n', 'n', 2, 200));
         box.appendChild(sl('pattern_cx', 'cx', 0, 100, '%'));
         box.appendChild(sl('pattern_cy', 'cy', 0, 100, '%'));
-        box.appendChild(ui().check({ label: t('pattern_turn'), value: P.turn, onChange: (v) => { P.turn = v; d.commit('pattern'); PV.viewer.requestRender(); } }).el);
+        box.appendChild(ck('pattern_turn', 'turn'));
+      } else {
+        box.appendChild(pick('pattern_pathobj', others.filter((q) => O.pathOf(q)), P.pid, (v) => { P.pid = v; P.ov = {}; if (v) moveToStart(); d.commit('pattern'); redraw(); build(); }));
+        box.appendChild(sl('pattern_n', 'n', 2, 300));
+        box.appendChild(ck('pattern_orient', 'orient'));
+        box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern_tostart'), onClick: () => { moveToStart(); d.commit('pattern'); live(); } })));
+        box.appendChild(h('div', { class: 'hint' }, t('pattern_path_hint')));
+      }
+      // mirror every second copy
+      box.appendChild(ck('pattern_flipx', 'fx'));
+      box.appendChild(ck('pattern_flipy', 'fy'));
+      // the area the copies are limited to
+      box.appendChild(ui().select({ label: t('pattern_area'), value: P.reg || 'image', options: [{ v: 'image', l: t('pattern_a_image') }, { v: 'shape', l: t('pattern_a_shape') }, { v: 'sel', l: t('pattern_a_sel') }],
+        onChange: (v) => { P.reg = v; d.commit('pattern'); redraw(); build(); } }).el);
+      if (P.reg === 'shape') box.appendChild(pick('pattern_shapeobj', others, P.rid, (v) => { P.rid = v; d.commit('pattern'); redraw(); build(); }));
+      if (P.reg === 'sel') {
+        box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern_usesel'), onClick: () => {
+          if (!d.mask) { PV.ui.toast(t('pattern_nosel')); return; }
+          const id = U.uid(); O.maskStore.set(id, U.copyCanvas(d.mask)); P.rm = id; d.commit('pattern'); redraw(); build();
+        } })));
+        box.appendChild(h('div', { class: 'hint' }, P.rm ? t('pattern_sel_ok') : t('pattern_sel_none')));
       }
       box.appendChild(h('div', { class: 'ptitle sub' }, t('pattern_vary')));
       box.appendChild(sl('pattern_vs', 'vs', 0, 90, '%'));
@@ -674,15 +738,16 @@
       box.appendChild(sl('pattern_vo', 'vo', 0, 90, '%'));
       box.appendChild(h('div', { class: 'btnrow' },
         ui().btn({ label: t('pattern_reseed'), icon: 'shuffle', title: t('pattern_reseed_tip'), onClick: () => { P.seed = 1 + Math.floor(Math.random() * 99999); d.commit('pattern'); live(); } })));
+      const hiddenAny = Object.values(P.ov).some((v) => v && v.hide);
+      if (hiddenAny) box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern_showall'), onClick: () => { Object.values(P.ov).forEach((v) => { if (v) delete v.hide; }); d.commit('pattern copy'); live(); build(); } })));
       box.appendChild(info);
       box.appendChild(h('div', { class: 'btnrow' },
-        ui().btn({ label: t('pattern_remove'), icon: 'close', onClick: () => { o.pat = null; d.commit('pattern off'); PV.viewer.requestRender(); build(); } }),
+        ui().btn({ label: t('pattern_remove'), icon: 'close', onClick: () => { o.pat = null; OE.patCur = null; d.commit('pattern off'); redraw(); build(); } }),
         ui().btn({ label: t('pattern_break'), icon: 'copy', title: t('pattern_break_tip'), onClick: () => {
           const copies = O.patBreak(o, d.w, d.h);
-          o.pat = null;
-          const at = d.objects.indexOf(o);
-          d.objects.splice(at, 0, ...copies);
-          d.commit('pattern break'); PV.viewer.requestRender(); build();
+          o.pat = null; OE.patCur = null;
+          d.objects.splice(d.objects.indexOf(o), 0, ...copies);
+          d.commit('pattern break'); redraw(); build();
         } })));
       upd();
     };
