@@ -14,8 +14,9 @@
 
   function cellAt(o, pt) {
     const [lx, ly] = inv(O.matrix(o), pt.x, pt.y);
-    const rh = O.rowH(o), cw = o.w / o.cols;
-    return { r: Math.max(0, Math.min(o.rows - 1, Math.floor((ly - o.y) / rh))), c: Math.max(0, Math.min(o.cols - 1, Math.floor((lx - o.x) / cw))) };
+    const rh = O.rowH(o), E = O.colEdges(o);
+    let c = 0; while (c < o.cols - 1 && lx - o.x >= E[c + 1]) c++;
+    return { r: Math.max(0, Math.min(o.rows - 1, Math.floor((ly - o.y) / rh))), c };
   }
 
   function place() {
@@ -24,8 +25,8 @@
     if (!d || !d.objects.includes(o) || !PV.tools.sectionIs('text')) { setTimeout(() => finish(!!d && d.objects.includes(o)), 0); return; }
     let x = o.x, y = o.y, w = o.w, hh = o.h;
     if (cur.cell) {
-      const rh = O.rowH(o), cw = o.w / o.cols;
-      x = o.x + cur.cell.c * cw; y = o.y + cur.cell.r * rh; w = cw; hh = rh;
+      const rh = O.rowH(o), E = O.colEdges(o);
+      x = o.x + E[cur.cell.c]; y = o.y + cur.cell.r * rh; w = E[cur.cell.c + 1] - E[cur.cell.c]; hh = rh;
     }
     const m = O.matrix(o), z = d.zoom;
     const C = [z * m[0], z * m[1], z * m[2], z * m[3], z * m[4] + d.px, z * m[5] + d.py];

@@ -53,6 +53,105 @@
   OE.mutate = (fn) => { OE.selected().forEach((o) => { if (o.w0 == null) { o.w0 = o.w; o.h0 = o.h; } fn(o); O.sync(o); }); PV.viewer.requestRender(); };
   OE.commit = (label) => { const d = doc(); if (d && OE.selected().length) d.commit(label || 'edit'); };
 
+
+  // ---------- shape handles (green dots): each shape type gets its own direct controls ----------
+  // pos = local point (or world point when world:true); drag(o, lx, ly, wx, wy, e, z) edits the object; text(o) is shown beside the pointer while dragging
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  const degOf = (nx, ny, off) => { let a = (Math.atan2(ny, nx) * 180) / Math.PI + (off || 0); a = ((a % 360) + 360) % 360; return a; };
+  const snapA = (a, e) => (e && e.shiftKey ? Math.round(a / 15) * 15 % 360 : Math.round(a));
+  function ghandles(o, z) {
+    const out = [];
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2, rx = Math.abs(o.w / 2) || 1, ry = Math.abs(o.h / 2) || 1;
+    const edge = (deg, f) => [cx + Math.cos((deg * Math.PI) / 180) * rx * f, cy + Math.sin((deg * Math.PI) / 180) * ry * f];
+    const norm = (lx, ly) => [(lx - cx) / rx, (ly - cy) / ry];
+    const add = (id, pos, drag, text, world) => out.push({ id, pos, drag, text, world });
+    const t = o.type;
+    if (t === 'rect') {
+      const off = 16 / z;
+      add('rad', [o.x + off + (o.radius || 0), o.y + off], (q, lx) => { q.radius = Math.round(clampN(lx - q.x - off, 0, Math.min(q.w, q.h) / 2)); }, (q) => Math.round(q.radius || 0) + ' px');
+    }
+    if (t === 'polygon') {
+      if (o.star) {
+        const pp = O.polyPoints(o);
+        add('inner', pp[1], (q, lx, ly) => { const [nx, ny] = norm(lx, ly); q.inner = clampN(Math.round(Math.hypot(nx, ny) * 100) / 100, 0.1, 0.9); }, (q) => Math.round(q.inner * 100) + '%');
+      } else if (o.shape === 'trap') {
+        const tw = o.w * clampN(o.top == null ? 0.6 : o.top, 0, 1), slack = (o.w - tw) / 2, l = o.x + slack + (o.skew || 0) / 100 * slack;
+        const set = (q, left, right) => {
+          const w2 = clampN(right - left, 0, q.w), mid = (left + right) / 2, sl = (q.w - w2) / 2;
+          q.top = Math.round((w2 / q.w) * 100) / 100;
+          q.skew = sl < 0.5 ? 0 : Math.round(clampN(((mid - (q.x + q.w / 2)) / sl) * 100, -100, 100));
+        };
+        add('tl', [l, o.y], (q, lx) => { const pp = O.polyPoints(q); set(q, Math.min(lx, pp[1][0] - 1), pp[1][0]); }, (q) => Math.round(q.top * 100) + '% / ' + Math.round(q.skew) + '%');
+        add('tr', [l + tw, o.y], (q, lx) => { const pp = O.polyPoints(q); set(q, pp[0][0], Math.max(lx, pp[0][0] + 1)); }, (q) => Math.round(q.top * 100) + '% / ' + Math.round(q.skew) + '%');
+      } else if (o.shape === 'para') {
+        const sk = o.skew == null ? 30 : o.skew;
+        add('sk', [o.x + o.w / 2 + (sk / 100) * o.w / 2, o.y], (q, lx) => { q.skew = Math.round(clampN(((2 * (lx - (q.x + q.w / 2))) / q.w) * 100, -80, 80)); }, (q) => Math.round(q.skew) + '%');
+      }
+    }
+    if (t === 'ellipse') {
+      const s1 = o.s1 == null ? 0 : o.s1, s2 = o.s2 == null ? 360 : o.s2;
+      let sw = (((s2 - s1) % 360) + 360) % 360; if (sw === 0 && s2 !== s1) sw = 360;
+      add('s1', edge(s1, 1), (q, lx, ly, wx, wy, e) => { const [nx, ny] = norm(lx, ly); q.s1 = snapA(degOf(nx, ny), e); }, (q) => Math.round(q.s1 || 0) + '°');
+      add('s2', edge(s2, 1), (q, lx, ly, wx, wy, e) => { const [nx, ny] = norm(lx, ly); q.s2 = snapA(degOf(nx, ny), e); }, (q) => Math.round(q.s2 == null ? 360 : q.s2) + '°');
+      const hole = clampN((o.hole || 0) / 100, 0, 1);
+      add('hole', edge(s1 + sw / 2, Math.max(hole, 0.14)), (q, lx, ly) => { const [nx, ny] = norm(lx, ly); q.hole = Math.round(clampN(Math.hypot(nx, ny), 0, 1) * 100); }, (q) => Math.round(q.hole || 0) + '%');
+    }
+    if (t === 'arc') {
+      add('a1', edge(o.a1, 1), (q, lx, ly, wx, wy, e) => { const [nx, ny] = norm(lx, ly); q.a1 = snapA(degOf(nx, ny), e); }, (q) => Math.round(q.a1) + '°');
+      add('a2', edge(o.a2, 1), (q, lx, ly, wx, wy, e) => { const [nx, ny] = norm(lx, ly); q.a2 = snapA(degOf(nx, ny), e); }, (q) => Math.round(q.a2) + '°');
+    }
+    if (t === 'spiral') {
+      add('a2', edge((o.a2 == null ? 360 : o.a2) - 90, 1), (q, lx, ly, wx, wy, e) => { const [nx, ny] = norm(lx, ly); q.a2 = snapA(degOf(nx, ny, 90), e); }, (q) => Math.round(q.a2) + '°');
+      add('a1', edge((o.a1 || 0) - 90, 0.3), (q, lx, ly, wx, wy, e) => { const [nx, ny] = norm(lx, ly); q.a1 = snapA(degOf(nx, ny, 90), e); }, (q) => Math.round(q.a1) + '°');
+    }
+    if (t === 'polar') {
+      add('a1', edge((o.a1 || 0) - 90, 1), (q, lx, ly, wx, wy, e) => { const [nx, ny] = norm(lx, ly); q.a1 = snapA(degOf(nx, ny, 90), e); }, (q) => Math.round(q.a1) + '°');
+      add('a2', edge((o.a2 == null ? 360 : o.a2) - 90, 1), (q, lx, ly, wx, wy, e) => { const [nx, ny] = norm(lx, ly); q.a2 = snapA(degOf(nx, ny, 90), e); }, (q) => Math.round(q.a2) + '°');
+    }
+    if (t === 'cog') {
+      const N = Math.max(3, Math.round(o.teeth || 12)), holeF = clampN((o.holeP == null ? 30 : o.holeP) / 100, 0, 0.95), rootF = clampN((o.rootP == null ? 78 : o.rootP) / 100, 0.05, 0.98);
+      add('hole', edge(-90, Math.max(holeF, 0.14)), (q, lx, ly) => { const [nx, ny] = norm(lx, ly); q.holeP = Math.round(clampN(Math.hypot(nx, ny) * 100, 0, Math.min(90, (q.rootP == null ? 78 : q.rootP) - 4))); }, (q) => Math.round(q.holeP) + '%');
+      add('root', edge(-90 + 180 / N, rootF), (q, lx, ly) => { const [nx, ny] = norm(lx, ly); q.rootP = Math.round(clampN(Math.hypot(nx, ny) * 100, (q.holeP == null ? 30 : q.holeP) + 4, 98)); }, (q) => Math.round(q.rootP) + '%');
+    }
+    if (t === 'arrow' && !o.dim && o.pts.length === 2 && o.head !== 'block') {
+      const p0 = [o.x + o.pts[0][0], o.y + o.pts[0][1]], p1 = [o.x + o.pts[1][0], o.y + o.pts[1][1]];
+      const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, ux = (p1[0] - p0[0]) / len, uy = (p1[1] - p0[1]) / len;
+      const base = Math.max(10, o.sw * 4.5), hs = Math.min(len * 0.6, base * (o.hsc || 1));
+      add('head', [p1[0] - ux * hs - uy * hs * 0.45, p1[1] - uy * hs + ux * hs * 0.45], (q, lx, ly) => {
+        const a = [q.x + q.pts[0][0], q.y + q.pts[0][1]], b = [q.x + q.pts[1][0], q.y + q.pts[1][1]];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, vx = (b[0] - a[0]) / L, vy = (b[1] - a[1]) / L;
+        const proj = (b[0] - lx) * vx + (b[1] - ly) * vy;
+        q.hsc = Math.round(clampN(proj / Math.max(10, q.sw * 4.5), 0.3, 6) * 100) / 100;
+      }, (q) => '×' + (q.hsc || 1).toFixed(2));
+    }
+    if (t === 'table') {
+      const E = O.colEdges(o);
+      for (let c = 1; c < o.cols; c++) {
+        add('col' + c, [o.x + E[c], o.y], (q, lx) => {
+          const e = O.colEdges(q), minW = Math.max(12, q.w * 0.04);
+          const lo = e[c - 1] + minW, hi = e[c + 1] - minW;
+          e[c] = clampN(lx - q.x, lo, hi);
+          q.cws = e.slice(1).map((v, i) => v - e[i]).map((v) => v / q.w);
+        }, (q) => { const e = O.colEdges(q); return Math.round(e[c] - e[c - 1]) + ' | ' + Math.round(e[c + 1] - e[c]) + ' px'; });
+      }
+    }
+    // gradient direction (linear)
+    if (o.gradient && o.gType !== 'radial' && o.fillOn && !['text', 'table', 'line', 'arrow', 'free', 'pen', 'image', 'emoji', 'badge', 'mouse', 'lens', 'qr'].includes(t)) {
+      const a = ((o.gAngle || 0) * Math.PI) / 180, len = (Math.abs(o.w * Math.cos(a)) + Math.abs(o.h * Math.sin(a))) / 2 || 1;
+      add('grad', [cx + Math.cos(a) * len * 0.8, cy + Math.sin(a) * len * 0.8], (q, lx, ly, wx, wy, e) => { q.gAngle = snapA(degOf(lx - (q.x + q.w / 2), ly - (q.y + q.h / 2)), e); }, (q) => Math.round(q.gAngle || 0) + '°');
+    }
+    // shadow offset: world-space point, because canvas shadows never rotate with the shape
+    if (o.shadow) {
+      const m = O.matrix(o), c = O.apply(m, cx, cy);
+      let px = c[0] + (o.shDx || 0), py = c[1] + (o.shDy || 0);
+      if (Math.hypot(px - c[0], py - c[1]) < 16 / z) { px = c[0] + 12 / z; py = c[1] + 12 / z; }
+      add('shadow', [px, py], (q, lx, ly, wx, wy) => { const cc = O.apply(O.matrix(q), q.x + q.w / 2, q.y + q.h / 2); q.shDx = Math.round(clampN(wx - cc[0], -300, 300)); q.shDy = Math.round(clampN(wy - cc[1], -300, 300)); }, (q) => Math.round(q.shDx) + ', ' + Math.round(q.shDy), true);
+    }
+    return out;
+  }
+  OE.hint = null;
+  OE._hp = (o, z) => handlePoints(o, z);
+
   // ---------- geometry of handles ----------
   function handlePoints(o, z) {
     const m = O.matrix(o);
@@ -77,6 +176,7 @@
       const q = O.armPts(o, arm);
       [['a', q.a], ['b', q.b], ['t', q.t]].forEach(([k, p]) => { const w = O.apply(m, p[0], p[1]); pts['arm' + i + k] = { x: w[0], y: w[1], cur: 'crosshair', arm: true }; });
     });
+    ghandles(o, z).forEach((g) => { const w = g.world ? g.pos : O.apply(m, g.pos[0], g.pos[1]); pts['g_' + g.id] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, gh: g.id }; });
     if (o.type === 'arrow' && o.dim) o.pts.forEach((p, i) => { const w = O.apply(m, o.x + p[0], o.y + p[1]); pts['dp' + i] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, dpi: i }; });
     if (o.type === 'lens') { const w = O.apply(m, o.sx, o.sy); pts.lsrc = { x: w[0], y: w[1], cur: 'crosshair', lens: true }; }
     return pts;
@@ -231,7 +331,8 @@
         if (one.w0 == null) { one.w0 = one.w; one.h0 = one.h; }
         const o0 = O.clone(one);
         const m0 = O.matrix(o0);
-        if (hh.p.dpi != null) OE.drag = { kind: 'dimpt', id: one.id, m0, i: hh.p.dpi };
+        if (hh.p.gh) OE.drag = { kind: 'gh', id: one.id, m0, hid: hh.p.gh };
+        else if (hh.p.dpi != null) OE.drag = { kind: 'dimpt', id: one.id, m0, i: hh.p.dpi };
         else if (hh.p.lens) OE.drag = { kind: 'lenssrc', id: one.id, m0 };
         else if (hh.p.arm) OE.drag = { kind: 'arm', id: one.id, m0, arm: +hh.id.slice(3, -1), k: hh.id.slice(-1) };
         else if (hh.id === 'pivot') OE.drag = { kind: 'pivot', o0, start: pt, p0w: O.apply(m0, ...O.pivot(o0)) };
@@ -296,6 +397,15 @@
         o.x = s.x + dx; o.y = s.y + dy;
         if (s.pivot) o.pivot = [s.pivot[0] + dx, s.pivot[1] + dy];
       });
+    } else if (dr.kind === 'gh') {
+      const o = d.objects.find((q) => q.id === dr.id);
+      if (!o) return;
+      const g = ghandles(o, d.zoom).find((x) => x.id === dr.hid);
+      if (!g) return;
+      const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
+      g.drag(o, lx, ly, pt.x, pt.y, e, d.zoom);
+      O.sync(o);
+      OE.hint = { x: pt.x, y: pt.y, text: g.text(o) };
     } else if (dr.kind === 'dimpt') {
       const o = d.objects.find((q) => q.id === dr.id);
       if (!o) return;
@@ -470,6 +580,7 @@
   OE.pointerUp = () => {
     const dr = OE.drag;
     OE.drag = null;
+    OE.hint = null;
     if (!dr) return;
     const d = doc();
     if (dr.kind === 'marquee') {
@@ -526,6 +637,14 @@
         ctx.beginPath(); ctx.arc(p.x, p.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       });
       ctx.lineWidth = px;
+      // value of the handle being dragged
+      if (OE.hint && OE.drag && OE.drag.kind === 'gh') {
+        const fs = 13 * px;
+        ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.direction = 'ltr';
+        const tw = ctx.measureText(OE.hint.text).width, bx = OE.hint.x + 16 * px, by = OE.hint.y - 18 * px;
+        ctx.fillStyle = 'rgba(20,24,32,0.92)'; ctx.beginPath(); ctx.roundRect(bx - 6 * px, by - 10 * px, tw + 12 * px, 20 * px, 6 * px); ctx.fill();
+        ctx.fillStyle = '#2ecc40'; ctx.fillText(OE.hint.text, bx, by);
+      }
       // pivot
       ctx.strokeStyle = '#ff9f1a'; ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(hp.pivot.x, hp.pivot.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();

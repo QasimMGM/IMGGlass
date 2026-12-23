@@ -253,6 +253,8 @@
     return pts;
   }
 
+  O.polyPoints = polyPoints;
+
   function penPath(ctx, o) {
     const a = o.anchors;
     if (!a.length) return;
@@ -281,7 +283,7 @@
     const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
     const len = Math.hypot(dx, dy) || 1;
     const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
-    const hs = Math.min(len * 0.6, Math.max(10, o.sw * 4.5));
+    const hs = Math.min(len * 0.6, Math.max(10, o.sw * 4.5) * (o.hsc || 1));
     ctx.strokeStyle = o.stroke; ctx.fillStyle = o.stroke;
     if (o.head === 'block') {
       const sw = Math.max(8, o.sw * 3), hw = sw * 1.2;
@@ -517,7 +519,7 @@
       ctx.moveTo(cx + Math.cos(U.rad(a1 - 90)) * rx * f, cy + Math.sin(U.rad(a1 - 90)) * ry * f);
       ctx.ellipse(cx, cy, rx * f, ry * f, 0, U.rad(a1 - 90), U.rad(a1 - 90 + span));
     }
-    const nl = full ? spokes : spokes + 1;
+    const nl = spokes === 0 ? 0 : (full ? spokes : spokes + 1);
     for (let i = 0; i < nl; i++) {
       const ang = U.rad(a1 - 90 + (spokes ? (span * i) / spokes : 0));
       ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang) * rx, cy + Math.sin(ang) * ry);
@@ -658,7 +660,15 @@
     if (o.type === 'text') O.layoutText(o);
     else if (o.type === 'table') o.h = O.rowH(o) * o.rows;
   };
+  // x offsets (from the table's left edge) of the column borders; columns are equal unless the user dragged a border (o.cws = fractions)
+  O.colEdges = (o) => {
+    const n = o.cols, f = o.cws && o.cws.length === n ? o.cws : new Array(n).fill(1 / n);
+    const sum = f.reduce((a, b) => a + b, 0) || 1;
+    const e = [0]; f.forEach((v) => e.push(e[e.length - 1] + (v / sum) * o.w));
+    return e;
+  };
   O.resizeTable = (o, rows, cols) => {
+    delete o.cws;
     rows = U.clamp(rows | 0, 1, 20); cols = U.clamp(cols | 0, 1, 12);
     const cells = [];
     for (let r = 0; r < rows; r++) { cells.push([]); for (let c = 0; c < cols; c++) cells[r].push((o.cells[r] && o.cells[r][c]) || ''); }
@@ -668,7 +678,7 @@
 
   function drawTable(ctx, o) {
     O.sync(o);
-    const rh = O.rowH(o), cw = o.w / o.cols;
+    const rh = O.rowH(o), E = O.colEdges(o);
     ctx.setLineDash([]);
     for (let r = 0; r < o.rows; r++) {
       if (o.fillOn || (o.header && r === 0)) {
@@ -689,7 +699,7 @@
         if (align === 'start') align = dir === 'rtl' ? 'right' : 'left';
         if (align === 'end') align = dir === 'rtl' ? 'left' : 'right';
         ctx.textAlign = align;
-        const x0 = o.x + c * cw;
+        const x0 = o.x + E[c], cw = E[c + 1] - E[c];
         const tx = align === 'center' ? x0 + cw / 2 : align === 'right' ? x0 + cw - o.pad : x0 + o.pad;
         ctx.save();
         ctx.beginPath(); ctx.rect(x0, o.y + r * rh, cw, rh); ctx.clip();
@@ -702,7 +712,7 @@
       ctx.strokeStyle = o.stroke; ctx.lineWidth = o.sw;
       ctx.beginPath();
       for (let r = 0; r <= o.rows; r++) { ctx.moveTo(o.x, o.y + r * rh); ctx.lineTo(o.x + o.w, o.y + r * rh); }
-      for (let c = 0; c <= o.cols; c++) { ctx.moveTo(o.x + c * cw, o.y); ctx.lineTo(o.x + c * cw, o.y + o.rows * rh); }
+      for (let c = 0; c <= o.cols; c++) { ctx.moveTo(o.x + E[c], o.y); ctx.lineTo(o.x + E[c], o.y + o.rows * rh); }
       ctx.stroke();
     }
   }
