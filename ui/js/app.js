@@ -291,10 +291,9 @@
     let rel = null;
     try {
       // the list is fetched by the Windows helper script (the web view may block direct network access)
-      const tmp = PV.util.join((await PV.api.tempDir()) || '', 'imgglass-releases.json');
-      const r = await PV.api.runPs('download', [C.apiReleases || ('https://api.github.com/repos/' + C.repo + '/releases?per_page=10'), tmp]);
-      if (String(r).startsWith('ERROR:')) { const m = String(r); if (/404/.test(m)) { if (!silent) PV.ui.message(t('releases_404')); return; } throw new Error(m.replace(/^ERROR:\s*/, '')); }
-      const list = JSON.parse(new TextDecoder().decode(await PV.api.readBytes(tmp)));
+      const r = String(await PV.api.runPs('download', [C.apiReleases || ('https://api.github.com/repos/' + C.repo + '/releases?per_page=10'), '']));
+      if (r.startsWith('ERROR:')) { if (/404/.test(r)) { if (!silent) PV.ui.message(t('releases_404')); return; } throw new Error(r.replace(/^ERROR:\s*/, '')); }
+      const list = JSON.parse(r);
       rel = (Array.isArray(list) ? list : []).find((r) => !r.draft && r.tag_name);
       if (!rel) { if (!silent) PV.ui.message(t('no_releases')); return; }
     } catch (e) {
@@ -309,7 +308,9 @@
     if (!setup) { if (await PV.ui.confirm(t('update_available', ver), t('update_open'), t('later'))) PV.api.openSystem(C.releasesUrl).catch(() => {}); return; }
     if (!(await PV.ui.confirm(t('update_available_install', ver), t('update_install'), t('later')))) return;
     try {
-      const dest = PV.util.join((await PV.api.tempDir()) || '', setup.name);
+      let tdir = String(await PV.api.runPs('download', ['TEMPDIR', ''])).trim();
+      if (!tdir || tdir.startsWith('ERROR')) tdir = (await PV.api.tempDir()) || '';
+      const dest = PV.util.join(tdir, setup.name);
       PV.ui.toast(t('update_downloading'), 60000);
       const r = await PV.api.runPs('download', [setup.browser_download_url, dest]);
       if (String(r).startsWith('ERROR:')) throw new Error(String(r).replace(/^ERROR:\s*/, ''));

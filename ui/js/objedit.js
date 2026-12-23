@@ -77,6 +77,7 @@
       const q = O.armPts(o, arm);
       [['a', q.a], ['b', q.b], ['t', q.t]].forEach(([k, p]) => { const w = O.apply(m, p[0], p[1]); pts['arm' + i + k] = { x: w[0], y: w[1], cur: 'crosshair', arm: true }; });
     });
+    if (o.type === 'arrow' && o.dim) o.pts.forEach((p, i) => { const w = O.apply(m, o.x + p[0], o.y + p[1]); pts['dp' + i] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, dpi: i }; });
     if (o.type === 'lens') { const w = O.apply(m, o.sx, o.sy); pts.lsrc = { x: w[0], y: w[1], cur: 'crosshair', lens: true }; }
     return pts;
   }
@@ -230,7 +231,8 @@
         if (one.w0 == null) { one.w0 = one.w; one.h0 = one.h; }
         const o0 = O.clone(one);
         const m0 = O.matrix(o0);
-        if (hh.p.lens) OE.drag = { kind: 'lenssrc', id: one.id, m0 };
+        if (hh.p.dpi != null) OE.drag = { kind: 'dimpt', id: one.id, m0, i: hh.p.dpi };
+        else if (hh.p.lens) OE.drag = { kind: 'lenssrc', id: one.id, m0 };
         else if (hh.p.arm) OE.drag = { kind: 'arm', id: one.id, m0, arm: +hh.id.slice(3, -1), k: hh.id.slice(-1) };
         else if (hh.id === 'pivot') OE.drag = { kind: 'pivot', o0, start: pt, p0w: O.apply(m0, ...O.pivot(o0)) };
         else if (hh.id === 'rot') {
@@ -294,6 +296,19 @@
         o.x = s.x + dx; o.y = s.y + dy;
         if (s.pivot) o.pivot = [s.pivot[0] + dx, s.pivot[1] + dy];
       });
+    } else if (dr.kind === 'dimpt') {
+      const o = d.objects.find((q) => q.id === dr.id);
+      if (!o) return;
+      const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
+      let nx = lx - o.x, ny = ly - o.y;
+      if (o.pts.length === 2) {
+        const other = o.pts[1 - dr.i];
+        if (o.mode === 'h') ny = other[1]; else if (o.mode === 'v') nx = other[0];
+        else if (e && e.shiftKey) { const dx = nx - other[0], dy = ny - other[1], ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) * (Math.PI / 12), len = Math.hypot(dx, dy); nx = other[0] + Math.cos(ang) * len; ny = other[1] + Math.sin(ang) * len; }
+      }
+      o.pts[dr.i] = [nx, ny];
+      O.fitBox(o);
+      dr.m0 = O.matrix(o);
     } else if (dr.kind === 'lenssrc') {
       const o = d.objects.find((q) => q.id === dr.id);
       if (!o) return;

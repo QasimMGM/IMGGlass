@@ -46,6 +46,7 @@
       ui().select({ label: t('theme'), value: D.theme, options: THEMES.map(([v, k]) => ({ v, l: t(k) })), onChange: (v) => { S().set('theme', v); PV.app.applyTheme(); } }).el,
       ui().select({ label: t('view_bg'), value: D.viewBg || 'gray', options: [{ v: 'white', l: t('white') }, { v: 'black', l: t('black') }, { v: 'gray', l: t('view_bg_gray') }], onChange: (v) => { S().set('viewBg', v); PV.app.applyViewBg(); } }).el,
       ui().check({ label: t('timing_log'), value: !!D.timingLog, onChange: (v) => S().set('timingLog', v) }).el,
+      ui().field(t('qr_default_text'), (() => { const i = PV.ui.h('input', { type: 'text', class: 'textin', value: D.qrText == null ? 'IMGGlass' : D.qrText }); i.addEventListener('change', () => S().set('qrText', i.value)); return i; })()),
       ui().check({ label: t('auto_update'), value: D.autoUpdate !== false, onChange: (v) => S().set('autoUpdate', v) }).el,
       ui().select({
         label: t('units'), value: D.units, onChange: (v) => S().set('units', v),

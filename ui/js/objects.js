@@ -78,7 +78,11 @@
       dir: 'auto', align: 'start', bold: false, italic: false,
     },
     emoji: { ch: '😀' },
-    lens: { shape: 'circle', mag: 2.5, sx: 0, sy: 0, link: true },
+    lens: { mag: 2.5, sx: 0, sy: 0, aw: 45 },
+    spiral: { turns: 4, a1: 0, a2: 360, fillOn: false },
+    polar: { rings: 5, spokes: 8, a1: 0, a2: 360, fillOn: false },
+    cog: { teeth: 12, holeP: 30, rootP: 78, tipP: 35, gapP: 30 },
+    qr: { text: 'IMGGlass', ec: 'M', qm: 2, qfg: '#000000', qbg: '#ffffff', bgOn: true },
     badge: { n: 1, fill: '#e5484d', stroke: '#ffffff', sw: 2 },
     mouse: { click: 'left', fill: '#ffd43b', stroke: '#e5484d', sw: 3 },
     image: { img: null, radius: 0, strokeOn: false, shadow: false },
@@ -322,7 +326,14 @@
 
   // ---- dimension line: arrows at both ends, end ticks, and the measured length written along it ----
   const DIM_PX = { px: 1, mm: 25.4 / 96, cm: 2.54 / 96, in: 1 / 96 };
+  O.dimAngle = (o) => {
+    const A = o.pts[0], V = o.pts[1], B = o.pts[2];
+    let d = Math.abs(Math.atan2(A[1] - V[1], A[0] - V[0]) - Math.atan2(B[1] - V[1], B[0] - V[0]));
+    if (d > Math.PI) d = 2 * Math.PI - d;
+    return d;
+  };
   O.dimText = (o) => {
+    if (o.pts.length === 3) return (O.dimAngle(o) * 180 / Math.PI).toFixed(Math.max(0, Math.min(4, o.dec == null ? 0 : o.dec | 0))) + '°';
     const len = Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]);
     const unit = o.unit || 'px';
     const k = unit === 'custom' ? (o.k || 1) : DIM_PX[unit] || 1;
@@ -330,7 +341,56 @@
     const lab = unit === 'custom' ? (o.ulabel || '') : unit;
     return (len * k).toFixed(dec) + (lab ? ' ' + lab : '');
   };
+  // text plate shared by linear and angle dimensions: drawn at (x, y) rotated by ang (kept upright)
+  function dimLabel(ctx, o, x, y, ang, txt, lift) {
+    const fs = Math.max(6, o.fs || 28);
+    if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(ang);
+    ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(txt).width;
+    const py = lift ? -(fs * 0.5 + Math.max(4, o.sw) + 4) : 0;
+    if (o.plate !== false) {
+      ctx.fillStyle = o.stroke;
+      ctx.beginPath(); ctx.roundRect(-tw / 2 - fs * 0.35, py - fs * 0.65, tw + fs * 0.7, fs * 1.3, fs * 0.3); ctx.fill();
+    }
+    let tc = o.tcol;
+    if (!tc) {
+      const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(o.stroke || '#000'));
+      const lum = m ? (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) : 0;
+      tc = lum > 150 ? '#000000' : '#ffffff';
+    }
+    ctx.fillStyle = tc; ctx.direction = 'ltr';
+    ctx.fillText(txt, 0, py);
+    ctx.restore();
+  }
+  function drawAngleDim(ctx, o) {
+    const P = o.pts.map((p) => [o.x + p[0], o.y + p[1]]);
+    const [A, V, B] = P;
+    const la = Math.hypot(A[0] - V[0], A[1] - V[1]), lb = Math.hypot(B[0] - V[0], B[1] - V[1]);
+    if (la < 2 || lb < 2) return;
+    ctx.strokeStyle = o.stroke; ctx.fillStyle = o.stroke; ctx.setLineDash([]); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(V[0], V[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+    const a1 = Math.atan2(A[1] - V[1], A[0] - V[0]), a2 = Math.atan2(B[1] - V[1], B[0] - V[0]);
+    let diff = a2 - a1; while (diff > Math.PI) diff -= 2 * Math.PI; while (diff < -Math.PI) diff += 2 * Math.PI;
+    const r = Math.min(la, lb) * 0.55;
+    ctx.beginPath(); ctx.arc(V[0], V[1], r, a1, a1 + diff, diff < 0); ctx.stroke();
+    // small arrow heads on the arc ends
+    const hs = Math.min(r * 0.4, Math.max(8, o.sw * 4));
+    [[a1, diff >= 0 ? 1 : -1], [a1 + diff, diff >= 0 ? -1 : 1]].forEach(([a, dir]) => {
+      const tx = V[0] + Math.cos(a) * r, ty = V[1] + Math.sin(a) * r;
+      const tx2 = -Math.sin(a) * dir, ty2 = Math.cos(a) * dir; // tangent pointing away from the arc
+      ctx.beginPath(); ctx.moveTo(tx, ty);
+      ctx.lineTo(tx + tx2 * hs + Math.cos(a) * hs * 0.32, ty + ty2 * hs + Math.sin(a) * hs * 0.32);
+      ctx.lineTo(tx + tx2 * hs - Math.cos(a) * hs * 0.32, ty + ty2 * hs - Math.sin(a) * hs * 0.32);
+      ctx.closePath(); ctx.fill();
+    });
+    const mid = a1 + diff / 2, fs = Math.max(6, o.fs || 28);
+    dimLabel(ctx, o, V[0] + Math.cos(mid) * (r + fs * 1.1), V[1] + Math.sin(mid) * (r + fs * 1.1), 0, O.dimText(o), false);
+  }
   function drawDim(ctx, o) {
+    if (o.pts.length === 3) { drawAngleDim(ctx, o); return; }
     const p0 = [o.x + o.pts[0][0], o.y + o.pts[0][1]], p1 = [o.x + o.pts[1][0], o.y + o.pts[1][1]];
     const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
     const len = Math.hypot(dx, dy);
@@ -381,42 +441,33 @@
     ctx.restore();
   }
 
-  // ---- magnifier lens: a zoomed view of a spot in the picture (what lies below it), with a ring on the source and connecting lines ----
-  O.lensPath = (ctx, shape, x, y, w, h) => {
-    ctx.beginPath();
-    if (shape === 'circle') ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
-    else if (shape === 'round') ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.18);
-    else ctx.rect(x, y, w, h);
+  // ---- magnifier lens: a round window showing the picture (and everything below it) magnified around the tip of its pointed arm ----
+  const lensGeom = (o) => {
+    const rx = o.w / 2, ry = o.h / 2, cx = o.x + rx, cy = o.y + ry, rr = Math.min(rx, ry);
+    const dx = o.sx - cx, dy = o.sy - cy, dist = Math.hypot(dx, dy);
+    const ux = dist ? dx / dist : 1, uy = dist ? dy / dist : 0;
+    const bw = Math.min(rr * 0.95, rr * Math.max(5, o.aw == null ? 45 : o.aw) / 100);
+    return { cx, cy, rr, dist, ux, uy, nx: -uy, ny: ux, bw };
   };
+  O.lensGeom = lensGeom;
   function drawLens(ctx, o, k) {
     const d = PV.state && PV.state.cur;
     if (!d || !(o.w > 1) || !(o.h > 1)) return;
     const mag = Math.max(1.1, o.mag || 2.5);
     const hw = o.w / 2 / mag, hh = o.h / 2 / mag;
-    const sx = o.sx, sy = o.sy;
-    const shape = o.shape || 'circle';
-    const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
-    const dist = Math.hypot(cx - sx, cy - sy);
-    const rs = Math.max(hw, hh), rl = Math.max(o.w, o.h) / 2;
+    const G = lensGeom(o);
     ctx.save();
     ctx.setLineDash([]);
-    ctx.strokeStyle = o.stroke; ctx.lineWidth = Math.max(1, o.sw * 0.8);
-    if (o.link !== false) {
-      // ring around the source area
-      O.lensPath(ctx, shape, sx - hw, sy - hh, hw * 2, hh * 2);
-      ctx.save(); ctx.setLineDash([Math.max(4, o.sw * 2.5), Math.max(3, o.sw * 2)]); ctx.stroke(); ctx.restore();
-      if (dist > rs + rl + 4) {
-        const ux = (cx - sx) / dist, uy = (cy - sy) / dist, nx = -uy, ny = ux;
-        ctx.save();
-        // keep the connecting lines out of the source ring
-        ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5);
-        if (shape === 'circle') ctx.ellipse(sx, sy, hw, hh, 0, 0, Math.PI * 2); else ctx.rect(sx - hw, sy - hh, hw * 2, hh * 2);
-        ctx.clip('evenodd');
-        ctx.beginPath();
-        [-1, 1].forEach((sg) => { ctx.moveTo(sx + nx * hw * sg, sy + ny * hh * sg); ctx.lineTo(cx + nx * o.w / 2 * sg, cy + ny * o.h / 2 * sg); });
-        ctx.stroke();
-        ctx.restore();
-      }
+    // the pointed arm: from two points of the circle to the tip (the spot being magnified)
+    if (G.dist > G.rr * 1.02) {
+      const back = Math.sqrt(Math.max(0, G.rr * G.rr - G.bw * G.bw)) * 0.85;
+      const bx = G.cx + G.ux * back, by = G.cy + G.uy * back;
+      ctx.fillStyle = o.stroke;
+      ctx.beginPath();
+      ctx.moveTo(o.sx, o.sy);
+      ctx.lineTo(bx + G.nx * G.bw, by + G.ny * G.bw);
+      ctx.lineTo(bx - G.nx * G.bw, by - G.ny * G.bw);
+      ctx.closePath(); ctx.fill();
     }
     // the magnified picture: base + every object below the lens
     const idx = d.objects.findIndex((q) => q.id === o.id);
@@ -424,16 +475,104 @@
     const tmp = U.makeCanvas(tw, th), t = tmp.getContext('2d');
     t.imageSmoothingQuality = 'high';
     const sc = tw / (hw * 2), sc2 = th / (hh * 2);
-    t.setTransform(sc, 0, 0, sc2, -(sx - hw) * sc, -(sy - hh) * sc2);
+    t.setTransform(sc, 0, 0, sc2, -(o.sx - hw) * sc, -(o.sy - hh) * sc2);
+    t.fillStyle = '#ffffff'; t.fillRect(-1e5, -1e5, 2e5, 2e5);
     t.drawImage(d.base, 0, 0);
     if (idx > 0) O.renderAll(t, d.objects.slice(0, idx), sc);
     ctx.save();
-    O.lensPath(ctx, shape, o.x, o.y, o.w, o.h);
+    ctx.beginPath(); ctx.ellipse(G.cx, G.cy, Math.abs(o.w / 2), Math.abs(o.h / 2), 0, 0, Math.PI * 2);
     ctx.clip();
     ctx.drawImage(tmp, o.x, o.y, o.w, o.h);
     ctx.restore();
-    if (o.sw > 0) { O.lensPath(ctx, shape, o.x, o.y, o.w, o.h); ctx.lineWidth = o.sw; ctx.stroke(); }
+    if (o.sw > 0) { ctx.strokeStyle = o.stroke; ctx.lineWidth = o.sw; ctx.beginPath(); ctx.ellipse(G.cx, G.cy, Math.abs(o.w / 2), Math.abs(o.h / 2), 0, 0, Math.PI * 2); ctx.stroke(); }
     ctx.restore();
+  }
+
+  // ---- spiral / polar grid / cog / QR code ----
+  const BOX = (o) => ({ cx: o.x + o.w / 2, cy: o.y + o.h / 2, rx: Math.abs(o.w / 2), ry: Math.abs(o.h / 2) });
+  function drawSpiral(ctx, o) {
+    const { cx, cy, rx, ry } = BOX(o);
+    const turns = Math.max(1, o.turns || 4), a1 = o.a1 || 0;
+    let last = (((o.a2 == null ? 360 : o.a2) - a1) % 360 + 360) % 360; if (last === 0) last = 360;
+    const sweep = (turns - 1) * 360 + last;
+    const N = Math.max(24, Math.ceil(sweep / 3));
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const tt = i / N, ang = U.rad(a1 + tt * sweep - 90);
+      const x = cx + Math.cos(ang) * rx * tt, y = cy + Math.sin(ang) * ry * tt;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    finish(ctx, o, false);
+  }
+  function drawPolar(ctx, o) {
+    const { cx, cy, rx, ry } = BOX(o);
+    const rings = Math.max(1, o.rings || 5), spokes = Math.max(0, o.spokes == null ? 8 : o.spokes);
+    const a1 = o.a1 || 0;
+    let span = (((o.a2 == null ? 360 : o.a2) - a1) % 360 + 360) % 360; if (span === 0) span = 360;
+    const full = span >= 359.99;
+    ctx.beginPath();
+    for (let i = 1; i <= rings; i++) {
+      const f = i / rings;
+      ctx.moveTo(cx + Math.cos(U.rad(a1 - 90)) * rx * f, cy + Math.sin(U.rad(a1 - 90)) * ry * f);
+      ctx.ellipse(cx, cy, rx * f, ry * f, 0, U.rad(a1 - 90), U.rad(a1 - 90 + span));
+    }
+    const nl = full ? spokes : spokes + 1;
+    for (let i = 0; i < nl; i++) {
+      const ang = U.rad(a1 - 90 + (spokes ? (span * i) / spokes : 0));
+      ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang) * rx, cy + Math.sin(ang) * ry);
+    }
+    finish(ctx, o, false);
+  }
+  function drawCog(ctx, o) {
+    const { cx, cy, rx, ry } = BOX(o);
+    const N = Math.max(3, Math.round(o.teeth || 12));
+    const holeF = U.clamp((o.holeP == null ? 30 : o.holeP) / 100, 0, 0.95);
+    const rootF = U.clamp((o.rootP == null ? 78 : o.rootP) / 100, 0.05, 0.98);
+    const pitch = (Math.PI * 2) / N;
+    const tipHalf = pitch * U.clamp((o.tipP == null ? 35 : o.tipP) / 100, 0, 1) / 2;
+    const baseHalf = pitch * (1 - U.clamp((o.gapP == null ? 30 : o.gapP) / 100, 0, 1)) / 2;
+    const pt = (a, f) => [cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f];
+    ctx.beginPath();
+    let first = true;
+    const add = (p) => { if (first) { ctx.moveTo(p[0], p[1]); first = false; } else ctx.lineTo(p[0], p[1]); };
+    for (let i = 0; i < N; i++) {
+      const phi = i * pitch - Math.PI / 2;
+      add(pt(phi - baseHalf, rootF)); add(pt(phi - tipHalf, 1)); add(pt(phi + tipHalf, 1)); add(pt(phi + baseHalf, rootF));
+      // the bottom of the gap follows the root circle
+      const from = phi + baseHalf, to = phi + pitch - baseHalf;
+      const steps = Math.max(0, Math.ceil((to - from) / U.rad(6)) - 1);
+      for (let k2 = 1; k2 <= steps; k2++) add(pt(from + ((to - from) * k2) / (steps + 1), rootF));
+    }
+    ctx.closePath();
+    if (holeF > 0 && holeF < rootF) { ctx.moveTo(cx + rx * holeF, cy); ctx.ellipse(cx, cy, rx * holeF, ry * holeF, 0, 0, Math.PI * 2, true); }
+    ctx.lineJoin = 'round';
+    finish(ctx, o);
+  }
+  const qrCache = new Map();
+  function drawQr(ctx, o) {
+    const side = Math.min(Math.abs(o.w), Math.abs(o.h));
+    if (side < 2 || !PV.qr) return;
+    const key = (o.ec || 'M') + '|' + (o.text || '');
+    let q = qrCache.get(key);
+    if (!q) { try { q = PV.qr.encode(o.text || ' ', o.ec || 'M'); } catch (e) { q = { err: true }; } if (qrCache.size > 40) qrCache.clear(); qrCache.set(key, q); }
+    const x0 = o.x, y0 = o.y;
+    if (q.err) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x0, y0, side, side); ctx.strokeStyle = '#d33'; ctx.lineWidth = 3; ctx.strokeRect(x0, y0, side, side); return; }
+    const qm = Math.max(0, o.qm == null ? 2 : o.qm);
+    const m = side / (q.size + 2 * qm);
+    if (o.bgOn !== false) { ctx.fillStyle = o.qbg || '#ffffff'; ctx.fillRect(x0, y0, side, side); }
+    ctx.fillStyle = o.qfg || '#000000';
+    ctx.beginPath();
+    for (let y = 0; y < q.size; y++) {
+      let x = 0;
+      while (x < q.size) {
+        if (!q.get(x, y)) { x++; continue; }
+        let e = x; while (e < q.size && q.get(e, y)) e++;
+        ctx.rect(x0 + (x + qm) * m, y0 + (y + qm) * m, (e - x) * m + 0.35, m + 0.35);
+        x = e;
+      }
+    }
+    ctx.fill();
   }
 
   function drawMouse(ctx, o) {
@@ -631,6 +770,10 @@
         finish(ctx, o, false);
         break;
       case 'lens': drawLens(ctx, o, k); break;
+      case 'spiral': drawSpiral(ctx, o); break;
+      case 'polar': drawPolar(ctx, o); break;
+      case 'cog': drawCog(ctx, o); break;
+      case 'qr': drawQr(ctx, o); break;
       case 'arrow': if (o.dim) drawDim(ctx, o); else drawArrow(ctx, o); break;
       case 'pen':
         ctx.beginPath(); penPath(ctx, o); finish(ctx, o, o.closed);
@@ -1043,6 +1186,7 @@
       return false;
     }
     if (lx >= o.x - tol && ly >= o.y - tol && lx <= o.x + o.w + tol && ly <= o.y + o.h + tol) return true;
+    if (o.type === 'lens') { const G = lensGeom(o); return segDist(lx, ly, G.cx, G.cy, o.sx, o.sy) <= Math.max(tol, G.bw * 0.6); }
     if (o.type === 'text' && o.box && o.box !== 'none' && o.arms && o.arms.some(Boolean)) {
       const sg = (px, py, ax, ay, bx, by) => (px - bx) * (ay - by) - (ax - bx) * (py - by);
       return o.arms.some((arm) => {

@@ -25,15 +25,27 @@
     return o;
   }
 
+  // what the user changed on a dimension / lens is kept for the next one drawn in this session
+  PV.bus.on('history', () => {
+    try {
+      const d = PV.state.cur, one = d && OE.single();
+      if (!one) return;
+      if (one.dim) Object.assign(draw.dim, { unit: one.unit, dec: one.dec, fs: one.fs, ext: one.ext, k: one.k, ulabel: one.ulabel, stroke: one.stroke, sw: one.sw, tcol: one.tcol || draw.dim.tcol, plate: one.plate !== false });
+      else if (one.type === 'lens') { draw.lensMag = one.mag; draw.lensAw = one.aw; draw.lensD = Math.round(one.w); draw.lensStroke = one.stroke; draw.lensSw = one.sw; }
+    } catch (e) { /* ignore */ }
+  });
+
   // ======================= Draw =======================
-  const draw = { sub: 'select', sides: 5, inner: 0.45, top: 0.6, tskew: 0, pskew: 30, head: 'single', lensShape: 'circle', lensMag: 2.5, dim: { unit: 'px', dec: 0, fs: 28, ext: 24, k: 1, ulabel: '' }, arcMode: 'open', a1: 200, a2: 340, radius: 0, emoji: '😀', badge: 1, penFill: true, click: 'left', hole: 0, s1: 0, s2: 360, last: {} };
+  const draw = { sub: 'select', sides: 5, inner: 0.45, top: 0.6, tskew: 0, pskew: 30, head: 'single', lensMag: 2.5, lensAw: 45, lensD: 0, lensStroke: null, lensSw: null, dim: { unit: 'px', dec: 0, fs: 28, ext: 24, k: 1, ulabel: '', mode: 'free', stroke: '#000000', sw: 3, tcol: '#ffffff', plate: true },
+    sp: { turns: 4, a1: 0, a2: 360 }, pg: { rings: 5, spokes: 8, a1: 0, a2: 360 }, cg: { teeth: 12, holeP: 30, rootP: 78, tipP: 35, gapP: 30 }, qr: { text: '', ec: 'M', qm: 2, qfg: '#000000', qbg: '#ffffff', bgOn: true }, arcMode: 'open', a1: 200, a2: 340, radius: 0, emoji: '😀', badge: 1, penFill: true, click: 'left', hole: 0, s1: 0, s2: 360, last: {} };
   const pen = { obj: null, drag: null, cursor: null };
   let creating = null;
 
   const SUBS = [
     ['select', 'mouse', 'sub_select'], ['pen', 'pen', 'sub_pen'], ['pencil', 'pencil', 'sub_pencil'], ['line', 'line', 'sub_line'], ['arrow', 'arrow', 'sub_arrow'], ['dim', 'dimension', 'sub_dim'], ['lens', 'lens', 'sub_lens'],
     ['rect', 'rect', 'sub_rect'], ['ellipse', 'ellipse', 'sub_ellipse'], ['polygon', 'polygon', 'sub_polygon'], ['star', 'starshape', 'sub_star'], ['trap', 'trapezoid', 'sub_trap'], ['para', 'parallelogram', 'sub_para'],
-    ['arc', 'arc', 'sub_arc'], ['emoji', 'emoji', 'sub_emoji'], ['badge', 'number', 'sub_badge'], ['mouse', 'mouseobj', 'sub_mouse'],
+    ['arc', 'arc', 'sub_arc'], ['spiral', 'spiral', 'sub_spiral'], ['polar', 'polargrid', 'sub_polar'], ['cog', 'cog', 'sub_cog'],
+    ['emoji', 'emoji', 'sub_emoji'], ['badge', 'number', 'sub_badge'], ['mouse', 'mouseobj', 'sub_mouse'], ['qr', 'qrcode', 'sub_qr'],
   ];
 
   function typeOf(sub) { return sub === 'pencil' ? 'free' : (sub === 'star' || sub === 'trap' || sub === 'para') ? 'polygon' : sub === 'badge' ? 'badge' : sub === 'dim' ? 'arrow' : sub; }
@@ -46,29 +58,43 @@
     if (type === 'rect') o.radius = draw.radius;
     if (type === 'ellipse') { o.hole = draw.hole; o.s1 = draw.s1; o.s2 = draw.s2; }
     if (type === 'arrow') o.head = draw.head;
-    if (sub === 'dim') Object.assign(o, { dim: true, head: 'double', unit: draw.dim.unit, dec: draw.dim.dec, fs: draw.dim.fs, ext: draw.dim.ext, k: draw.dim.k, ulabel: draw.dim.ulabel, plate: true });
+    if (sub === 'dim') {
+      const D = draw.dim;
+      Object.assign(o, { dim: true, head: 'double', unit: D.unit, dec: D.dec, fs: D.fs, ext: D.ext, k: D.k, ulabel: D.ulabel, mode: D.mode, stroke: D.stroke, sw: D.sw, tcol: D.tcol, plate: D.plate, strokeOn: true });
+    }
+    if (type === 'spiral') Object.assign(o, draw.sp, { fillOn: false, strokeOn: true });
+    if (type === 'polar') Object.assign(o, draw.pg, { fillOn: false, strokeOn: true });
+    if (type === 'cog') Object.assign(o, draw.cg);
+    if (type === 'qr') Object.assign(o, draw.qr, { text: draw.qr.text || (PV.settings.data.qrText || 'IMGGlass') });
     if (type === 'arc') { o.mode = draw.arcMode; o.a1 = draw.a1; o.a2 = draw.a2; o.fillOn = draw.arcMode !== 'open' && st().fillOn; }
     if (type === 'emoji') o.ch = draw.emoji;
     if (type === 'badge') { o.n = draw.badge; o.fill = st().fill; o.stroke = PV.state.badgeStroke || '#ffffff'; }
     if (type === 'mouse') { o.click = draw.click; }
-    if (type === 'lens') { o.shape = draw.lensShape; o.mag = draw.lensMag; o.sx = pt.x; o.sy = pt.y; }
-    o.x = pt.x; o.y = pt.y; o.w = 1; o.h = 1;
+    if (type === 'lens') {
+      const dd = doc(), D0 = draw.lensD || Math.max(110, Math.round(Math.min(dd.w, dd.h) * 0.22));
+      o.mag = draw.lensMag; o.aw = draw.lensAw; o.sx = pt.x; o.sy = pt.y; o.w = o.h = D0;
+      if (draw.lensStroke) o.stroke = draw.lensStroke;
+      o.sw = draw.lensSw == null ? Math.max(4, Math.round(D0 / 40)) : draw.lensSw;
+    }
+    if (type !== 'lens') { o.x = pt.x; o.y = pt.y; o.w = 1; o.h = 1; }
     if (type === 'line' || type === 'arrow') { o.x = 0; o.y = 0; o.pts = [[pt.x, pt.y], [pt.x, pt.y]]; }
     if (type === 'free') { o.x = 0; o.y = 0; o.pts = [[pt.x, pt.y]]; }
     creating = { o, type, start: pt, last: pt };
     doc().objects.push(o);
   }
 
-  // the drag sets the source area (centre = start, radius = drag length); the lens is put beside it, on the side with room
-  function placeLens(o, a, r) {
-    const d = doc(), W = d.w, H = d.h;
-    const S = Math.max(40, Math.min(2 * r * (o.mag || 2.5), 0.6 * Math.min(W, H)));
-    o.sx = a.x; o.sy = a.y; o.w = o.h = S;
-    const rr = S / (o.mag || 2.5) / 2;
-    let x = a.x + rr + 30;
-    if (x + S > W) x = a.x - rr - 30 - S;
-    o.x = Math.max(0, Math.min(W - S, x));
-    o.y = Math.max(0, Math.min(H - S, a.y - S / 2));
+  // press = the spot to magnify (tip of the arm); the lens centre follows the pointer
+  function placeLens(o, tip, centre) {
+    const D = o.w;
+    o.sx = tip.x; o.sy = tip.y;
+    const c = centre || { x: tip.x + D * 0.8, y: tip.y - D * 0.8 };
+    o.x = c.x - D / 2; o.y = c.y - D / 2;
+  }
+
+  // angle dimension: vertex = start, first arm = the drag, second arm = the first one turned by 60 degrees
+  function angleDimPts(v, a1) {
+    const dx = a1.x - v.x, dy = a1.y - v.y, c = Math.cos(Math.PI / 3), sn = Math.sin(Math.PI / 3);
+    return [[a1.x, a1.y], [v.x, v.y], [v.x + dx * c - dy * sn, v.y + dx * sn + dy * c]];
   }
 
   function updateCreate(pt, e) {
@@ -82,10 +108,16 @@
       if (Math.hypot(pt.x - l[0], pt.y - l[1]) * doc().zoom >= 2) o.pts.push([pt.x, pt.y]);
     } else if (c.type === 'line' || c.type === 'arrow') {
       if (e.shiftKey) { const ang = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 12)) * (Math.PI / 12); const len = Math.hypot(b.x - a.x, b.y - a.y); b = { x: a.x + Math.cos(ang) * len, y: a.y + Math.sin(ang) * len }; }
+      if (o.dim && o.mode === 'h') b = { x: b.x, y: a.y };
+      if (o.dim && o.mode === 'v') b = { x: a.x, y: b.y };
+      if (o.dim && o.mode === 'angle') { o.x = 0; o.y = 0; o.pts = angleDimPts(a, b); PV.viewer.requestRender(); return; }
       // Ctrl: the start point is the centre of the line
       o.x = 0; o.y = 0; o.pts = e.ctrlKey ? [[2 * a.x - b.x, 2 * a.y - b.y], [b.x, b.y]] : [[a.x, a.y], [b.x, b.y]];
     } else if (c.type === 'lens') {
-      placeLens(o, a, Math.max(4, Math.hypot(b.x - a.x, b.y - a.y)));
+      placeLens(o, a, b);
+    } else if (c.type === 'qr') {
+      const k = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+      o.w = o.h = k; o.x = b.x >= a.x ? a.x : a.x - k; o.y = b.y >= a.y ? a.y : a.y - k;
     } else if (c.type === 'emoji' || c.type === 'badge' || c.type === 'mouse') {
       const s = Math.max(28, Math.hypot(b.x - a.x, b.y - a.y) * 2);
       o.x = a.x - s / 2; o.y = a.y - s / 2; o.w = s; o.h = s;
@@ -107,11 +139,12 @@
     const tiny = o.type === 'lens' ? Math.hypot(c.last.x - c.start.x, c.last.y - c.start.y) * d.zoom < 6 : (o.type === 'line' || o.type === 'arrow') ? Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) * d.zoom < 6
       : o.type === 'free' ? o.pts.length < 2 : (o.w * d.zoom < 6 && o.h * d.zoom < 6);
     const mem = draw.last[o.type];
-    if (tiny && o.type === 'lens') placeLens(o, c.start, 50);
+    if (tiny && o.type === 'lens') placeLens(o, c.start, null);
     else if (tiny) {
       if (o.type === 'free') { d.objects = d.objects.filter((q) => q !== o); PV.viewer.requestRender(); return; }
       const a = c.start;
-      if (o.type === 'line' || o.type === 'arrow') { const half = mem ? mem.len / 2 : 80; o.pts = [[a.x - half, a.y], [a.x + half, a.y]]; }
+      if (o.type === 'arrow' && o.dim && o.mode === 'angle') { o.pts = angleDimPts(a, { x: a.x + 160, y: a.y }); }
+      else if (o.type === 'line' || o.type === 'arrow') { const half = mem ? mem.len / 2 : 80; o.pts = o.dim && o.mode === 'v' ? [[a.x, a.y - half], [a.x, a.y + half]] : [[a.x - half, a.y], [a.x + half, a.y]]; }
       else if (o.type === 'emoji' || o.type === 'badge' || o.type === 'mouse') { o.w = o.h = mem ? mem.w : 64; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
       else if (mem) { o.w = mem.w; o.h = mem.h; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
       else { o.w = o.type === 'rect' || o.type === 'ellipse' ? 180 : 150; o.h = o.type === 'rect' || o.type === 'ellipse' ? 120 : 150; o.x = a.x - o.w / 2; o.y = a.y - o.h / 2; }
@@ -158,11 +191,40 @@
   }
 
   // ----- tool panel -----
-  function dimOptions(get, set, commit) {
+  // sliders / fields of the parametric shapes (spiral, polar grid, cog, QR code, magnifier); used both while choosing the tool
+  // (set writes the defaults) and for an existing object (set also changes it)
+  function paramOptions(type, get, set, commit) {
+    const w = h('div');
+    const sl = (key, label, min, max, unit, step) => w.appendChild(ui().slider({ label: t(label), min, max, step: step || 1, value: get(key), unit: unit || '', onInput: (v) => set(key, v), onChange: commit }).el);
+    if (type === 'spiral') { sl('turns', 'sp_turns', 1, 20); sl('a1', 'arc_start', 0, 360, '°'); sl('a2', 'arc_end', 0, 360, '°'); }
+    if (type === 'polar') { sl('rings', 'pg_rings', 1, 24); sl('spokes', 'pg_spokes', 0, 48); sl('a1', 'arc_start', 0, 360, '°'); sl('a2', 'arc_end', 0, 360, '°'); }
+    if (type === 'cog') { sl('teeth', 'cg_teeth', 3, 60); sl('holeP', 'cg_hole', 0, 90, '%'); sl('rootP', 'cg_root', 10, 98, '%'); sl('tipP', 'cg_tip', 0, 100, '%'); sl('gapP', 'cg_gap', 0, 100, '%'); }
+    if (type === 'lens') { sl('mag', 'lens_mag', 1.2, 8, '×', 0.1); sl('aw', 'lens_arm', 10, 95, '%'); }
+    if (type === 'qr') {
+      const ta = h('textarea', { class: 'textarea', rows: 3, placeholder: t('qr_ph') });
+      ta.value = get('text') || '';
+      ta.addEventListener('input', () => set('text', ta.value));
+      ta.addEventListener('change', () => commit());
+      w.appendChild(ui().field(t('qr_text'), ta));
+      w.appendChild(ui().select({ label: t('qr_ec'), value: get('ec') || 'M', onChange: (v) => { set('ec', v); commit(); }, options: [{ v: 'L', l: t('qr_ec_l') }, { v: 'M', l: t('qr_ec_m') }, { v: 'Q', l: t('qr_ec_q') }, { v: 'H', l: t('qr_ec_h') }] }).el);
+      sl('qm', 'qr_margin', 0, 10);
+      w.appendChild(ui().colorRow({ label: t('qr_fg'), value: get('qfg') || '#000000', onInput: (v) => set('qfg', v), onChange: commit }).el);
+      w.appendChild(ui().colorRow({ label: t('qr_bg'), checked: get('bgOn') !== false, value: get('qbg') || '#ffffff', onToggle: (v) => { set('bgOn', v); commit(); }, onInput: (v) => set('qbg', v), onChange: commit }).el);
+    }
+    return w;
+  }
+  const MEMO = { spiral: () => draw.sp, polar: () => draw.pg, cog: () => draw.cg, qr: () => draw.qr };
+
+  function dimOptions(get, set, commit, withAngle) {
     const w = h('div');
     const D = draw.dim;
     const put = (k, v) => { D[k] = v; set(k, v); };
-    w.appendChild(ui().select({ label: t('dim_unit'), value: get('unit') || 'px', onChange: (v) => { put('unit', v); commit(); }, options: [{ v: 'px', l: 'px' }, { v: 'mm', l: 'mm' }, { v: 'cm', l: 'cm' }, { v: 'in', l: 'in' }, { v: 'custom', l: t('dim_custom') }] }).el);
+    if (withAngle !== null) {
+      const opts2 = [{ v: 'free', l: t('dim_free') }, { v: 'h', l: t('dim_h') }, { v: 'v', l: t('dim_v') }];
+      if (withAngle) opts2.push({ v: 'angle', l: t('dim_angle') });
+      w.appendChild(ui().select({ label: t('dim_mode'), value: get('mode') || 'free', onChange: (v) => { put('mode', v); commit(); }, options: opts2 }).el);
+    }
+    if (get('unit') !== 'angle') w.appendChild(ui().select({ label: t('dim_unit'), value: get('unit') || 'px', onChange: (v) => { put('unit', v); commit(); }, options: [{ v: 'px', l: 'px' }, { v: 'mm', l: 'mm' }, { v: 'cm', l: 'cm' }, { v: 'in', l: 'in' }, { v: 'custom', l: t('dim_custom') }] }).el);
     w.appendChild(ui().slider({ label: t('dim_dec'), min: 0, max: 3, value: get('dec') || 0, onInput: (v) => put('dec', v), onChange: commit }).el);
     w.appendChild(ui().slider({ label: t('dim_fs'), min: 8, max: 120, value: get('fs') || 28, unit: 'px', onInput: (v) => put('fs', v), onChange: commit }).el);
     w.appendChild(ui().slider({ label: t('dim_ext'), min: 0, max: 120, value: get('ext') == null ? 24 : get('ext'), unit: 'px', onInput: (v) => put('ext', v), onChange: commit }).el);
@@ -182,13 +244,19 @@
       wrap.appendChild(ui().slider({ label: t('sides'), min: 3, max: 16, value: o.sides, onInput: (v) => { draw.sides = v; OE.mutate((q) => { q.sides = v; }); }, onChange: () => OE.commit('edit') }).el);
       if (o.star) wrap.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(o.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; OE.mutate((q) => { q.inner = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
     }
-    if (o.type === 'lens') {
-      wrap.appendChild(ui().slider({ label: t('lens_mag'), min: 1.2, max: 8, step: 0.1, value: o.mag, unit: '×', onInput: (v) => { draw.lensMag = v; OE.mutate((q) => { q.mag = v; }); }, onChange: () => OE.commit('edit') }).el);
-      wrap.appendChild(ui().select({ label: t('lens_shape'), value: o.shape, onChange: (v) => { draw.lensShape = v; changeAll((q) => { q.shape = v; }); }, options: [{ v: 'circle', l: t('lens_circle') }, { v: 'round', l: t('lens_round') }, { v: 'rect', l: t('lens_rect') }] }).el);
-      wrap.appendChild(ui().check({ label: t('lens_link'), value: o.link !== false, onChange: (v) => changeAll((q) => { q.link = v; }) }).el);
+    if (['spiral', 'polar', 'cog', 'qr', 'lens'].includes(o.type)) {
+      wrap.appendChild(paramOptions(o.type, (k) => o[k], (k, v) => {
+        const m = MEMO[o.type]; if (m) m()[k] = v;
+        if (o.type === 'lens') { if (k === 'mag') draw.lensMag = v; if (k === 'aw') draw.lensAw = v; }
+        OE.mutate((q) => { q[k] = v; });
+      }, () => OE.commit('edit')));
     }
     if (o.type === 'arrow' && o.dim) {
-      wrap.appendChild(dimOptions((k) => o[k], (k, v) => OE.mutate((q) => { if (q.dim) q[k] = v; }), () => { OE.commit('edit'); }));
+      wrap.appendChild(dimOptions((k) => (k === 'unit' && o.pts.length === 3 ? 'angle' : o[k]), (k, v) => OE.mutate((q) => {
+        if (!q.dim) return;
+        q[k] = v;
+        if (k === 'mode' && q.pts.length === 2) { if (v === 'h') q.pts[1][1] = q.pts[0][1]; if (v === 'v') q.pts[1][0] = q.pts[0][0]; O.fitBox(q); }
+      }), () => { OE.commit('edit'); }, o.pts.length === 3 ? null : false));
       wrap.appendChild(ui().colorRow({ label: t('dim_tcol'), value: o.tcol || '#ffffff', onInput: (v) => OE.mutate((q) => { q.tcol = v; }), onChange: () => OE.commit('edit') }).el);
       wrap.appendChild(ui().check({ label: t('dim_plate'), value: o.plate !== false, onChange: (v) => { OE.mutate((q) => { q.plate = v; }); OE.commit('edit'); } }).el);
       wrap.appendChild(ui().btn({ icon: 'dimension', label: t('dim_calibrate'), title: t('dim_calibrate_hint'), cls: 'compact', onClick: async () => {
@@ -251,11 +319,9 @@
         if (s === 'para') opts.appendChild(ui().slider({ label: t('trap_skew'), min: -80, max: 80, value: draw.pskew, unit: '%', onInput: (v) => { draw.pskew = v; } }).el);
         if (s === 'polygon' || s === 'star') opts.appendChild(ui().slider({ label: t('sides'), min: 3, max: 16, value: Math.max(draw.sides, 3), onInput: (v) => { draw.sides = v; } }).el);
         if (s === 'star') opts.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(draw.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; } }).el);
-        if (s === 'lens') {
-          opts.appendChild(ui().slider({ label: t('lens_mag'), min: 1.2, max: 8, step: 0.1, value: draw.lensMag, unit: '×', onInput: (v) => { draw.lensMag = v; } }).el);
-          opts.appendChild(ui().select({ label: t('lens_shape'), value: draw.lensShape, onChange: (v) => { draw.lensShape = v; }, options: [{ v: 'circle', l: t('lens_circle') }, { v: 'round', l: t('lens_round') }, { v: 'rect', l: t('lens_rect') }] }).el);
-        }
-        if (s === 'dim') opts.appendChild(dimOptions((k) => draw.dim[k], () => {}, () => {}));
+        if (['spiral', 'polar', 'cog', 'qr'].includes(s)) opts.appendChild(paramOptions(s, (k) => MEMO[s]()[k], (k, v) => { MEMO[s]()[k] = v; }, () => {}));
+        if (s === 'lens') opts.appendChild(paramOptions('lens', (k) => (k === 'mag' ? draw.lensMag : draw.lensAw), (k, v) => { if (k === 'mag') draw.lensMag = v; else draw.lensAw = v; }, () => {}));
+        if (s === 'dim') opts.appendChild(dimOptions((k) => draw.dim[k], () => {}, () => {}, true));
         if (s === 'arrow') opts.appendChild(ui().select({ label: t('arrow_head'), value: draw.head, onChange: (v) => { draw.head = v; }, options: [{ v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }] }).el);
         if (s === 'arc') {
           opts.appendChild(ui().select({ label: t('arc_mode'), value: draw.arcMode, onChange: (v) => { draw.arcMode = v; }, options: [{ v: 'open', l: t('arc_open') }, { v: 'chord', l: t('arc_chord') }, { v: 'pie', l: t('arc_pie') }] }).el);
