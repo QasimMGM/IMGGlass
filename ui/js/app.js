@@ -25,6 +25,31 @@
     return d;
   };
 
+  // new blank canvas: size presets + custom size + background (white / black / transparent / colour)
+  A.newCanvas = async () => {
+    const ui2 = PV.ui, h2 = PV.ui.h;
+    const presets = [['1920×1080 (Full HD)', 1920, 1080], ['1280×720 (HD)', 1280, 720], ['1080×1080', 1080, 1080], ['1080×1920', 1080, 1920], ['3840×2160 (4K)', 3840, 2160], ['A4 (2480×3508)', 2480, 3508], ['A4 ' + t('landscape').toLowerCase() + ' (3508×2480)', 3508, 2480], ['800×600', 800, 600]];
+    const last = S.data.newCanvas || { w: 1920, h: 1080, bg: 'white', col: '#ffffff' };
+    const wN = ui2.num({ label: t('width'), value: last.w, min: 1, max: 16000 });
+    const hN = ui2.num({ label: t('height'), value: last.h, min: 1, max: 16000 });
+    const pre = ui2.select({ label: t('canvas_preset'), value: '', options: [{ v: '', l: t('canvas_custom') }].concat(presets.map((p, i) => ({ v: String(i), l: p[0] }))), onChange: (v) => { if (v === '') return; const p = presets[+v]; wN.set(p[1]); hN.set(p[2]); } });
+    const bg = ui2.select({ label: t('canvas_bg'), value: last.bg, options: [{ v: 'white', l: t('bg_white') }, { v: 'black', l: t('bg_black') }, { v: 'transparent', l: t('bg_transparent') }, { v: 'color', l: t('bg_color') }], onChange: (v) => { col.el.style.display = v === 'color' ? '' : 'none'; } });
+    const col = ui2.color({ label: t('bg_color'), value: last.col, noPick: true });
+    col.el.style.display = last.bg === 'color' ? '' : 'none';
+    const body = h2('div', { class: 'newcanvas' }, pre.el, wN.el, hN.el, bg.el, col.el);
+    const ok = await ui2.modal({ title: t('new_canvas'), body, buttons: [{ v: true, l: t('create'), primary: true }, { v: false, l: t('cancel') }] });
+    if (!ok) return;
+    const w = Math.max(1, Math.min(16000, Math.round(wN.get() || 1))), hh = Math.max(1, Math.min(16000, Math.round(hN.get() || 1)));
+    const bgv = bg.get(), colv = col.get();
+    S.data.newCanvas = { w, h: hh, bg: bgv, col: colv }; S.save();
+    const c = document.createElement('canvas'); c.width = w; c.height = hh;
+    const x = c.getContext('2d');
+    if (bgv !== 'transparent') { x.fillStyle = bgv === 'white' ? '#ffffff' : bgv === 'black' ? '#000000' : colv; x.fillRect(0, 0, w, hh); }
+    const d = A.openCanvas(c, t('new_canvas_name'));
+    try { PV.tools.select('draw'); } catch (e) { /* ignore */ }
+    return d;
+  };
+
   async function loadFolder(path) {
     const dir = U.dirname(path);
     try {
@@ -649,7 +674,7 @@
     next: () => A.navigate(1), prev: () => A.navigate(-1), toggleBrowse: () => A.toggleBrowse(),
     del: () => { if (state.cur && PV.oe.selected().length) PV.oe.remove(); else A.deleteCurrentFile(); },
     selectAll: () => state.cur && state.cur.selectAll(), deselect: () => state.cur && state.cur.clearMask(), invertSelection: () => state.cur && state.cur.invertMask(),
-    copyImage: () => A.copyImage(), closeTab: () => state.cur && A.closeDoc(state.cur),
+    copyImage: () => A.copyImage(), closeTab: () => state.cur && A.closeDoc(state.cur), newCanvas: () => A.newCanvas(),
   };
   const VIEW_ONLY = ['zoomIn', 'zoomOut', 'fit', 'actual', 'rotateLeft', 'rotateRight', 'flipH', 'flipV', 'favorite', 'next', 'prev', 'toggleBrowse', 'del', 'selectAll', 'deselect', 'invertSelection', 'copyImage', 'undo', 'redo', 'slideshow'];
 
@@ -737,7 +762,7 @@
       PV.tools.select(state.tool);
       if (state.mode !== 'browse') renderMenu();
     });
-    PV.bus.on('selchanged', () => { PV.tools.refreshPanel(); });
+    PV.bus.on('selchanged', () => { PV.tools._noSpacer = true; PV.tools.refreshPanel(); });
     PV.bus.on('objupdated', () => { PV.tools.refreshPanel(); });
     PV.bus.on('zoomchanged', () => { if ($('zoomsel')) { const dd = state.cur; const zz = dd ? Math.round(dd.zoom * 100) : 100; const sel = $('zoomsel'); let o = [...sel.options].find((x) => x.value === String(zz)); if (!o) { o = h('option', { value: zz }, zz + '%'); sel.appendChild(o); } sel.value = dd && dd.fit ? 'fit' : String(zz); } });
 

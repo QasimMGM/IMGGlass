@@ -77,13 +77,14 @@
       const q = O.armPts(o, arm);
       [['a', q.a], ['b', q.b], ['t', q.t]].forEach(([k, p]) => { const w = O.apply(m, p[0], p[1]); pts['arm' + i + k] = { x: w[0], y: w[1], cur: 'crosshair', arm: true }; });
     });
+    if (o.type === 'lens') { const w = O.apply(m, o.sx, o.sy); pts.lsrc = { x: w[0], y: w[1], cur: 'crosshair', lens: true }; }
     return pts;
   }
 
   function hitHandle(o, pt, z) {
     const hp = handlePoints(o, z);
     const tol = 9 / z;
-    const order = Object.keys(hp).filter((k) => hp[k].arm).concat(['pivot', 'rot', 'nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w']);
+    const order = Object.keys(hp).filter((k) => hp[k].arm || hp[k].lens).concat(['pivot', 'rot', 'nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w']);
     if (o.type === 'text' && !(o.box && o.box !== 'none')) order.splice(order.indexOf('n'), 1), order.splice(order.indexOf('s'), 1);
     for (const id of order) if (hp[id] && Math.hypot(pt.x - hp[id].x, pt.y - hp[id].y) <= tol) return { id, p: hp[id] };
     return null;
@@ -229,7 +230,8 @@
         if (one.w0 == null) { one.w0 = one.w; one.h0 = one.h; }
         const o0 = O.clone(one);
         const m0 = O.matrix(o0);
-        if (hh.p.arm) OE.drag = { kind: 'arm', id: one.id, m0, arm: +hh.id.slice(3, -1), k: hh.id.slice(-1) };
+        if (hh.p.lens) OE.drag = { kind: 'lenssrc', id: one.id, m0 };
+        else if (hh.p.arm) OE.drag = { kind: 'arm', id: one.id, m0, arm: +hh.id.slice(3, -1), k: hh.id.slice(-1) };
         else if (hh.id === 'pivot') OE.drag = { kind: 'pivot', o0, start: pt, p0w: O.apply(m0, ...O.pivot(o0)) };
         else if (hh.id === 'rot') {
           const pv = O.apply(m0, ...O.pivot(o0));
@@ -292,6 +294,11 @@
         o.x = s.x + dx; o.y = s.y + dy;
         if (s.pivot) o.pivot = [s.pivot[0] + dx, s.pivot[1] + dy];
       });
+    } else if (dr.kind === 'lenssrc') {
+      const o = d.objects.find((q) => q.id === dr.id);
+      if (!o) return;
+      const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
+      o.sx = lx; o.sy = ly;
     } else if (dr.kind === 'arm') {
       const o = d.objects.find((q) => q.id === dr.id);
       if (!o) return;
@@ -498,7 +505,7 @@
       ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(hp.rot.x, hp.rot.y); ctx.stroke();
       ctx.beginPath(); ctx.arc(hp.rot.x, hp.rot.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       // text box arms: green control points joined by thin lines
-      Object.keys(hp).filter((k) => hp[k].arm).forEach((k) => {
+      Object.keys(hp).filter((k) => hp[k].arm || hp[k].lens).forEach((k) => {
         const p = hp[k];
         ctx.fillStyle = '#2ecc40'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5 * px;
         ctx.beginPath(); ctx.arc(p.x, p.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -568,13 +575,29 @@
     return ui().section(t('appearance'), wrap);
   };
 
+  OE.keepRatio = true;
   OE.transformPanel = () => {
     const o = OE.single();
     if (!o) return OE.selected().length > 1 ? ui().section(t('transform'), h('div', { class: 'hint' }, t('group_hint'))) : h('div');
     const wrap = h('div');
-    const w = ui().num({ label: t('width'), value: Math.round(o.w), min: 1, onChange: (v) => { OE.mutate((q) => { q.w = Math.max(1, v); }); OE.commit('size'); } });
-    const hh = ui().num({ label: t('height'), value: Math.round(o.h), min: 1, onChange: (v) => { OE.mutate((q) => { q.h = Math.max(1, v); }); OE.commit('size'); } });
-    wrap.appendChild(ui().row(w.el, o.type === 'text' || o.type === 'table' ? null : hh.el));
+    const noH = o.type === 'text' || o.type === 'table';
+    const setWH = (nw, nh) => { OE.mutate((q) => { q.w = Math.max(1, nw); if (!noH) q.h = Math.max(1, nh); }); OE.commit('size'); };
+    const w = ui().num({ label: t('width'), value: Math.round(o.w), min: 1, onChange: (v) => {
+      const r = o.h / (o.w || 1);
+      const nh = OE.keepRatio && !noH ? Math.max(1, Math.round(v * r)) : o.h;
+      setWH(v, nh); if (!noH) hh.set(Math.round(nh));
+    } });
+    const hh = ui().num({ label: t('height'), value: Math.round(o.h), min: 1, onChange: (v) => {
+      const r = o.w / (o.h || 1);
+      const nw = OE.keepRatio ? Math.max(1, Math.round(v * r)) : o.w;
+      setWH(nw, v); w.set(Math.round(nw));
+    } });
+    if (noH) wrap.appendChild(ui().row(w.el));
+    else {
+      const linkBtn = ui().btn({ icon: 'link', title: t('keep_ratio'), cls: 'icononly mini' + (OE.keepRatio ? ' on' : ''), onClick: () => { OE.keepRatio = !OE.keepRatio; linkBtn.classList.toggle('on', OE.keepRatio); } });
+      const swapBtn = ui().btn({ icon: 'swapwh', title: t('swap_wh'), cls: 'icononly mini', onClick: () => { const a = o.w, b = o.h; setWH(b, a); w.set(Math.round(b)); hh.set(Math.round(a)); } });
+      wrap.appendChild(h('div', { class: 'ratiorow' }, w.el, h('div', { class: 'rbtns' }, linkBtn, swapBtn), hh.el));
+    }
     const rot = ui().slider({ label: t('rotation'), min: -180, max: 180, value: Math.round(o.rot || 0), unit: '°', onInput: (v) => OE.mutate((q) => { q.rot = v; }), onChange: () => OE.commit('rotate') });
     const sx = ui().slider({ label: t('skew_x'), min: -70, max: 70, value: Math.round(o.skx || 0), unit: '°', onInput: (v) => OE.mutate((q) => { q.skx = v; }), onChange: () => OE.commit('skew') });
     const sy = ui().slider({ label: t('skew_y'), min: -70, max: 70, value: Math.round(o.sky || 0), unit: '°', onInput: (v) => OE.mutate((q) => { q.sky = v; }), onChange: () => OE.commit('skew') });
@@ -583,7 +606,7 @@
       ui().btn({ label: t('reset_pivot'), icon: 'refresh', cls: 'compact tight', onClick: () => { OE.mutate((q) => { q.pivot = null; }); OE.commit('pivot'); } }),
       ui().btn({ label: t('reset_transform'), icon: 'undo', cls: 'compact tight', onClick: () => { OE.mutate((q) => { if (q.type !== 'text' && q.type !== 'table' && q.w0 && q.h0 && (q.w0 !== q.w || q.h0 !== q.h)) { O.scaleGeom(q, q.w0 / (q.w || 1), q.h0 / (q.h || 1)); q.w = q.w0; q.h = q.h0; } q.rot = 0; q.skx = 0; q.sky = 0; q.pivot = null; q.tx = 0; q.ty = 0; }); OE.commit('transform'); PV.bus.emit('selchanged'); lastKey = ''; } })));
     wrap.appendChild(h('div', { class: 'hint' }, t('transform_hint')));
-    return ui().section(t('transform'), wrap);
+    return ui().section(t('obj_dimensions'), wrap);
   };
 
   const mergeBlock = (sel) => {
@@ -646,7 +669,7 @@
       if (circ) box.appendChild(h('div', { class: 'hint' }, t('repeat_hint')));
     };
     build();
-    return h('div', null, h('div', { class: 'ptitle sub' }, t('repeat')), box);
+    return ui().fold('repeat', t('repeat'), false, box);
   };
 
   // ---------- pattern: copies of the selected object spread over the picture ----------
@@ -801,13 +824,13 @@
     const ib = (icon, title, fn) => ui().btn({ icon, title, onClick: fn, cls: 'icononly' });
     return ui().section(t('arrange'),
       h('div', { class: 'btnrow' }, ib('front', t('bring_front'), front), ib('moveup', t('bring_forward'), fwd), ib('movedown', t('send_backward'), bwd), ib('back2', t('send_back'), back)),
-      h('div', { class: 'ptitle sub' }, t('align')),
+      ui().fold('align', t('align') + ' / ' + t('distribute'), false,
       h('div', { class: 'btnrow' }, ib('alignL', t('align_left'), () => align('l')), ib('alignCx', t('align_center'), () => align('c')), ib('alignR', t('align_right'), () => align('r')),
         ib('alignT', t('align_top'), () => align('t')), ib('alignM', t('align_middle'), () => align('m')), ib('alignB', t('align_bottom'), () => align('b'))),
-      h('div', { class: 'ptitle sub' }, t('distribute')),
-      h('div', { class: 'btnrow' }, ib('distH', t('distribute_h'), () => distribute(true)), ib('distV', t('distribute_v'), () => distribute(false))),
+      h('div', { class: 'ptitle sub2' }, t('distribute')),
+      h('div', { class: 'btnrow' }, ib('distH', t('distribute_h'), () => distribute(true)), ib('distV', t('distribute_v'), () => distribute(false)))),
       opts.merge || sel.length > 1 ? mergeBlock(sel) : null,
-      sel.length === 1 ? h('div', null, h('div', { class: 'ptitle sub' }, t('pattern')), patternBlock()) : null,
+      sel.length === 1 ? ui().fold('pattern', t('pattern'), false, patternBlock()) : null,
       repeatBlock());
   };
 

@@ -55,6 +55,7 @@
     const tool = T.current();
     // keep the scroll position when the same panel is redrawn (apply / restore / option changes)
     const prevBody = panel.querySelector('.tpbody');
+    const noKeep = T._noSpacer; T._noSpacer = false;
     const keep = tool && T._panelTool === tool.id ? { p: panel.scrollTop, b: prevBody ? prevBody.scrollTop : 0 } : null;
     T._panelTool = tool ? tool.id : null;
     panel.innerHTML = '';
@@ -67,7 +68,7 @@
       panel.scrollTop = keep.p;
       // the panel got shorter (e.g. after undo): add blank space below so it stays exactly where the user was
       const need = keep.b - (body.scrollHeight - body.clientHeight);
-      if (need > 0) body.appendChild(h('div', { class: 'tpspacer', style: 'height:' + Math.ceil(need + 8) + 'px;flex:none' }));
+      if (need > 0 && !noKeep) body.appendChild(h('div', { class: 'tpspacer', style: 'height:' + Math.ceil(need + 8) + 'px;flex:none' }));
       body.scrollTop = keep.b;
     }
   };

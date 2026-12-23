@@ -519,3 +519,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .favstar.on { color: #f5b301; }
 .favstar.on svg, .favstar.on svg * { fill: currentColor; }
 .favstar:disabled { opacity: .4; }
+.foldhead { cursor: pointer; user-select: none; border-radius: 6px; padding: 3px 4px; }
+.foldhead:hover { background: var(--panel2); }
+.foldic { display: inline-flex; color: var(--muted); }
+.fold { margin-top: 4px; }

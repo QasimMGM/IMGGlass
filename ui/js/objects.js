@@ -78,6 +78,7 @@
       dir: 'auto', align: 'start', bold: false, italic: false,
     },
     emoji: { ch: '😀' },
+    lens: { shape: 'circle', mag: 2.5, sx: 0, sy: 0, link: true },
     badge: { n: 1, fill: '#e5484d', stroke: '#ffffff', sw: 2 },
     mouse: { click: 'left', fill: '#ffd43b', stroke: '#e5484d', sw: 3 },
     image: { img: null, radius: 0, strokeOn: false, shadow: false },
@@ -225,6 +226,17 @@
   }
 
   function polyPoints(o) {
+    if (o.shape === 'trap') {
+      const tw = o.w * Math.max(0, Math.min(1, o.top == null ? 0.6 : o.top));
+      const slack = (o.w - tw) / 2, l = o.x + slack + (o.skew || 0) / 100 * slack;
+      return [[l, o.y], [l + tw, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]];
+    }
+    if (o.shape === 'para') {
+      const d = Math.abs(o.skew == null ? 30 : o.skew) / 100 * o.w;
+      return (o.skew == null ? 30 : o.skew) >= 0
+        ? [[o.x + d, o.y], [o.x + o.w, o.y], [o.x + o.w - d, o.y + o.h], [o.x, o.y + o.h]]
+        : [[o.x, o.y], [o.x + o.w - d, o.y], [o.x + o.w, o.y + o.h], [o.x + d, o.y + o.h]];
+    }
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2, rx = o.w / 2, ry = o.h / 2;
     const pts = [];
     const n = Math.max(3, o.sides | 0);
@@ -306,6 +318,122 @@
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     ctx.setLineDash([]);
     if (filled) { tri(p1, 1); if (o.head === 'double') tri(p0, -1); } else { open(p1, 1); if (o.head === 'openboth') open(p0, -1); }
+  }
+
+  // ---- dimension line: arrows at both ends, end ticks, and the measured length written along it ----
+  const DIM_PX = { px: 1, mm: 25.4 / 96, cm: 2.54 / 96, in: 1 / 96 };
+  O.dimText = (o) => {
+    const len = Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]);
+    const unit = o.unit || 'px';
+    const k = unit === 'custom' ? (o.k || 1) : DIM_PX[unit] || 1;
+    const dec = Math.max(0, Math.min(4, o.dec == null ? 0 : o.dec | 0));
+    const lab = unit === 'custom' ? (o.ulabel || '') : unit;
+    return (len * k).toFixed(dec) + (lab ? ' ' + lab : '');
+  };
+  function drawDim(ctx, o) {
+    const p0 = [o.x + o.pts[0][0], o.y + o.pts[0][1]], p1 = [o.x + o.pts[1][0], o.y + o.pts[1][1]];
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return;
+    const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+    const hs = Math.min(len * 0.45, Math.max(9, o.sw * 4.5));
+    ctx.strokeStyle = o.stroke; ctx.fillStyle = o.stroke;
+    ctx.setLineDash([]); ctx.lineCap = 'butt';
+    const ext = Math.max(0, o.ext == null ? 24 : o.ext) / 2;
+    ctx.beginPath(); ctx.moveTo(p0[0] + ux * hs * 0.8, p0[1] + uy * hs * 0.8); ctx.lineTo(p1[0] - ux * hs * 0.8, p1[1] - uy * hs * 0.8); ctx.stroke();
+    if (ext > 0) {
+      ctx.beginPath();
+      [p0, p1].forEach((p) => { ctx.moveTo(p[0] - nx * ext, p[1] - ny * ext); ctx.lineTo(p[0] + nx * ext, p[1] + ny * ext); });
+      ctx.stroke();
+    }
+    const tri = (tip, dir) => {
+      ctx.beginPath(); ctx.moveTo(tip[0], tip[1]);
+      ctx.lineTo(tip[0] - dir * ux * hs + nx * hs * 0.32, tip[1] - dir * uy * hs + ny * hs * 0.32);
+      ctx.lineTo(tip[0] - dir * ux * hs - nx * hs * 0.32, tip[1] - dir * uy * hs - ny * hs * 0.32);
+      ctx.closePath(); ctx.fill();
+    };
+    tri(p1, 1); tri(p0, -1);
+    // the text, kept upright, centred above the line
+    const fs = Math.max(6, o.fs || 28);
+    const txt = O.dimText(o);
+    let ang = Math.atan2(dy, dx);
+    if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI;
+    ctx.save();
+    ctx.translate((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2);
+    ctx.rotate(ang);
+    ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(txt).width;
+    const py = -(fs * 0.5 + Math.max(4, o.sw) + 4);
+    if (o.plate !== false) {
+      ctx.fillStyle = o.stroke;
+      ctx.beginPath(); ctx.roundRect(-tw / 2 - fs * 0.35, py - fs * 0.65, tw + fs * 0.7, fs * 1.3, fs * 0.3); ctx.fill();
+    }
+    let tc = o.tcol;
+    if (!tc) { // automatic: dark text on a light plate, light text on a dark plate
+      const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(o.stroke || '#000'));
+      const lum = m ? (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) : 0;
+      tc = lum > 150 ? '#000000' : '#ffffff';
+    }
+    ctx.fillStyle = tc;
+    ctx.direction = 'ltr';
+    ctx.fillText(txt, 0, py);
+    ctx.restore();
+  }
+
+  // ---- magnifier lens: a zoomed view of a spot in the picture (what lies below it), with a ring on the source and connecting lines ----
+  O.lensPath = (ctx, shape, x, y, w, h) => {
+    ctx.beginPath();
+    if (shape === 'circle') ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+    else if (shape === 'round') ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.18);
+    else ctx.rect(x, y, w, h);
+  };
+  function drawLens(ctx, o, k) {
+    const d = PV.state && PV.state.cur;
+    if (!d || !(o.w > 1) || !(o.h > 1)) return;
+    const mag = Math.max(1.1, o.mag || 2.5);
+    const hw = o.w / 2 / mag, hh = o.h / 2 / mag;
+    const sx = o.sx, sy = o.sy;
+    const shape = o.shape || 'circle';
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+    const dist = Math.hypot(cx - sx, cy - sy);
+    const rs = Math.max(hw, hh), rl = Math.max(o.w, o.h) / 2;
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = o.stroke; ctx.lineWidth = Math.max(1, o.sw * 0.8);
+    if (o.link !== false) {
+      // ring around the source area
+      O.lensPath(ctx, shape, sx - hw, sy - hh, hw * 2, hh * 2);
+      ctx.save(); ctx.setLineDash([Math.max(4, o.sw * 2.5), Math.max(3, o.sw * 2)]); ctx.stroke(); ctx.restore();
+      if (dist > rs + rl + 4) {
+        const ux = (cx - sx) / dist, uy = (cy - sy) / dist, nx = -uy, ny = ux;
+        ctx.save();
+        // keep the connecting lines out of the source ring
+        ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5);
+        if (shape === 'circle') ctx.ellipse(sx, sy, hw, hh, 0, 0, Math.PI * 2); else ctx.rect(sx - hw, sy - hh, hw * 2, hh * 2);
+        ctx.clip('evenodd');
+        ctx.beginPath();
+        [-1, 1].forEach((sg) => { ctx.moveTo(sx + nx * hw * sg, sy + ny * hh * sg); ctx.lineTo(cx + nx * o.w / 2 * sg, cy + ny * o.h / 2 * sg); });
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // the magnified picture: base + every object below the lens
+    const idx = d.objects.findIndex((q) => q.id === o.id);
+    const tw = Math.max(2, Math.min(2048, Math.ceil(o.w * k))), th = Math.max(2, Math.min(2048, Math.ceil(o.h * k)));
+    const tmp = U.makeCanvas(tw, th), t = tmp.getContext('2d');
+    t.imageSmoothingQuality = 'high';
+    const sc = tw / (hw * 2), sc2 = th / (hh * 2);
+    t.setTransform(sc, 0, 0, sc2, -(sx - hw) * sc, -(sy - hh) * sc2);
+    t.drawImage(d.base, 0, 0);
+    if (idx > 0) O.renderAll(t, d.objects.slice(0, idx), sc);
+    ctx.save();
+    O.lensPath(ctx, shape, o.x, o.y, o.w, o.h);
+    ctx.clip();
+    ctx.drawImage(tmp, o.x, o.y, o.w, o.h);
+    ctx.restore();
+    if (o.sw > 0) { O.lensPath(ctx, shape, o.x, o.y, o.w, o.h); ctx.lineWidth = o.sw; ctx.stroke(); }
+    ctx.restore();
   }
 
   function drawMouse(ctx, o) {
@@ -502,7 +630,8 @@
         ctx.lineCap = 'round';
         finish(ctx, o, false);
         break;
-      case 'arrow': drawArrow(ctx, o); break;
+      case 'lens': drawLens(ctx, o, k); break;
+      case 'arrow': if (o.dim) drawDim(ctx, o); else drawArrow(ctx, o); break;
       case 'pen':
         ctx.beginPath(); penPath(ctx, o); finish(ctx, o, o.closed);
         break;

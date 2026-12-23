@@ -326,6 +326,11 @@
       PV.capture.modes.forEach(([id, ic, key]) => cg.appendChild(h('button', { type: 'button', class: 'item rootitem capitem', title: t(key + '_hint'), onclick: () => PV.capture.run(id) },
         h('div', { class: 'ico big' }, ui().icon(ic, 40)), h('div', { class: 'nm' }, t(key)))));
       box.appendChild(cg);
+      box.appendChild(h('div', { class: 'groupt' }, t('new_canvas')));
+      const ng = h('div', { class: 'groupgrid' });
+      ng.appendChild(h('button', { type: 'button', class: 'item rootitem capitem', title: t('new_canvas_hint'), onclick: () => PV.app.newCanvas() },
+        h('div', { class: 'ico big' }, ui().icon('plus', 40)), h('div', { class: 'nm' }, t('new_canvas'))));
+      box.appendChild(ng);
       B.updateSelectionUI();
       return;
     }

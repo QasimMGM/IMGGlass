@@ -26,35 +26,49 @@
   }
 
   // ======================= Draw =======================
-  const draw = { sub: 'select', sides: 5, inner: 0.45, head: 'single', arcMode: 'open', a1: 200, a2: 340, radius: 0, emoji: '😀', badge: 1, penFill: true, click: 'left', hole: 0, s1: 0, s2: 360, last: {} };
+  const draw = { sub: 'select', sides: 5, inner: 0.45, top: 0.6, tskew: 0, pskew: 30, head: 'single', lensShape: 'circle', lensMag: 2.5, dim: { unit: 'px', dec: 0, fs: 28, ext: 24, k: 1, ulabel: '' }, arcMode: 'open', a1: 200, a2: 340, radius: 0, emoji: '😀', badge: 1, penFill: true, click: 'left', hole: 0, s1: 0, s2: 360, last: {} };
   const pen = { obj: null, drag: null, cursor: null };
   let creating = null;
 
   const SUBS = [
-    ['select', 'mouse', 'sub_select'], ['pen', 'pen', 'sub_pen'], ['pencil', 'pencil', 'sub_pencil'], ['line', 'line', 'sub_line'], ['arrow', 'arrow', 'sub_arrow'],
-    ['rect', 'rect', 'sub_rect'], ['ellipse', 'ellipse', 'sub_ellipse'], ['polygon', 'polygon', 'sub_polygon'], ['star', 'starshape', 'sub_star'],
+    ['select', 'mouse', 'sub_select'], ['pen', 'pen', 'sub_pen'], ['pencil', 'pencil', 'sub_pencil'], ['line', 'line', 'sub_line'], ['arrow', 'arrow', 'sub_arrow'], ['dim', 'dimension', 'sub_dim'], ['lens', 'lens', 'sub_lens'],
+    ['rect', 'rect', 'sub_rect'], ['ellipse', 'ellipse', 'sub_ellipse'], ['polygon', 'polygon', 'sub_polygon'], ['star', 'starshape', 'sub_star'], ['trap', 'trapezoid', 'sub_trap'], ['para', 'parallelogram', 'sub_para'],
     ['arc', 'arc', 'sub_arc'], ['emoji', 'emoji', 'sub_emoji'], ['badge', 'number', 'sub_badge'], ['mouse', 'mouseobj', 'sub_mouse'],
   ];
 
-  function typeOf(sub) { return sub === 'pencil' ? 'free' : sub === 'star' ? 'polygon' : sub === 'badge' ? 'badge' : sub; }
+  function typeOf(sub) { return sub === 'pencil' ? 'free' : (sub === 'star' || sub === 'trap' || sub === 'para') ? 'polygon' : sub === 'badge' ? 'badge' : sub === 'dim' ? 'arrow' : sub; }
 
   function startCreate(pt) {
     const sub = draw.sub;
     const type = typeOf(sub);
     const o = base(type);
-    if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (o.star && o.sides < 5) o.sides = 5; }
+    if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (sub === 'trap') { o.shape = 'trap'; o.top = draw.top; o.skew = draw.tskew; } if (sub === 'para') { o.shape = 'para'; o.skew = draw.pskew; } }
     if (type === 'rect') o.radius = draw.radius;
     if (type === 'ellipse') { o.hole = draw.hole; o.s1 = draw.s1; o.s2 = draw.s2; }
     if (type === 'arrow') o.head = draw.head;
+    if (sub === 'dim') Object.assign(o, { dim: true, head: 'double', unit: draw.dim.unit, dec: draw.dim.dec, fs: draw.dim.fs, ext: draw.dim.ext, k: draw.dim.k, ulabel: draw.dim.ulabel, plate: true });
     if (type === 'arc') { o.mode = draw.arcMode; o.a1 = draw.a1; o.a2 = draw.a2; o.fillOn = draw.arcMode !== 'open' && st().fillOn; }
     if (type === 'emoji') o.ch = draw.emoji;
     if (type === 'badge') { o.n = draw.badge; o.fill = st().fill; o.stroke = PV.state.badgeStroke || '#ffffff'; }
     if (type === 'mouse') { o.click = draw.click; }
+    if (type === 'lens') { o.shape = draw.lensShape; o.mag = draw.lensMag; o.sx = pt.x; o.sy = pt.y; }
     o.x = pt.x; o.y = pt.y; o.w = 1; o.h = 1;
     if (type === 'line' || type === 'arrow') { o.x = 0; o.y = 0; o.pts = [[pt.x, pt.y], [pt.x, pt.y]]; }
     if (type === 'free') { o.x = 0; o.y = 0; o.pts = [[pt.x, pt.y]]; }
     creating = { o, type, start: pt, last: pt };
     doc().objects.push(o);
+  }
+
+  // the drag sets the source area (centre = start, radius = drag length); the lens is put beside it, on the side with room
+  function placeLens(o, a, r) {
+    const d = doc(), W = d.w, H = d.h;
+    const S = Math.max(40, Math.min(2 * r * (o.mag || 2.5), 0.6 * Math.min(W, H)));
+    o.sx = a.x; o.sy = a.y; o.w = o.h = S;
+    const rr = S / (o.mag || 2.5) / 2;
+    let x = a.x + rr + 30;
+    if (x + S > W) x = a.x - rr - 30 - S;
+    o.x = Math.max(0, Math.min(W - S, x));
+    o.y = Math.max(0, Math.min(H - S, a.y - S / 2));
   }
 
   function updateCreate(pt, e) {
@@ -70,6 +84,8 @@
       if (e.shiftKey) { const ang = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 12)) * (Math.PI / 12); const len = Math.hypot(b.x - a.x, b.y - a.y); b = { x: a.x + Math.cos(ang) * len, y: a.y + Math.sin(ang) * len }; }
       // Ctrl: the start point is the centre of the line
       o.x = 0; o.y = 0; o.pts = e.ctrlKey ? [[2 * a.x - b.x, 2 * a.y - b.y], [b.x, b.y]] : [[a.x, a.y], [b.x, b.y]];
+    } else if (c.type === 'lens') {
+      placeLens(o, a, Math.max(4, Math.hypot(b.x - a.x, b.y - a.y)));
     } else if (c.type === 'emoji' || c.type === 'badge' || c.type === 'mouse') {
       const s = Math.max(28, Math.hypot(b.x - a.x, b.y - a.y) * 2);
       o.x = a.x - s / 2; o.y = a.y - s / 2; o.w = s; o.h = s;
@@ -88,10 +104,11 @@
     creating = null;
     const d = doc();
     const o = c.o;
-    const tiny = (o.type === 'line' || o.type === 'arrow') ? Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) * d.zoom < 6
+    const tiny = o.type === 'lens' ? Math.hypot(c.last.x - c.start.x, c.last.y - c.start.y) * d.zoom < 6 : (o.type === 'line' || o.type === 'arrow') ? Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) * d.zoom < 6
       : o.type === 'free' ? o.pts.length < 2 : (o.w * d.zoom < 6 && o.h * d.zoom < 6);
     const mem = draw.last[o.type];
-    if (tiny) {
+    if (tiny && o.type === 'lens') placeLens(o, c.start, 50);
+    else if (tiny) {
       if (o.type === 'free') { d.objects = d.objects.filter((q) => q !== o); PV.viewer.requestRender(); return; }
       const a = c.start;
       if (o.type === 'line' || o.type === 'arrow') { const half = mem ? mem.len / 2 : 80; o.pts = [[a.x - half, a.y], [a.x + half, a.y]]; }
@@ -141,15 +158,49 @@
   }
 
   // ----- tool panel -----
+  function dimOptions(get, set, commit) {
+    const w = h('div');
+    const D = draw.dim;
+    const put = (k, v) => { D[k] = v; set(k, v); };
+    w.appendChild(ui().select({ label: t('dim_unit'), value: get('unit') || 'px', onChange: (v) => { put('unit', v); commit(); }, options: [{ v: 'px', l: 'px' }, { v: 'mm', l: 'mm' }, { v: 'cm', l: 'cm' }, { v: 'in', l: 'in' }, { v: 'custom', l: t('dim_custom') }] }).el);
+    w.appendChild(ui().slider({ label: t('dim_dec'), min: 0, max: 3, value: get('dec') || 0, onInput: (v) => put('dec', v), onChange: commit }).el);
+    w.appendChild(ui().slider({ label: t('dim_fs'), min: 8, max: 120, value: get('fs') || 28, unit: 'px', onInput: (v) => put('fs', v), onChange: commit }).el);
+    w.appendChild(ui().slider({ label: t('dim_ext'), min: 0, max: 120, value: get('ext') == null ? 24 : get('ext'), unit: 'px', onInput: (v) => put('ext', v), onChange: commit }).el);
+    return w;
+  }
+
   function objOptions(o) {
     const wrap = h('div');
     const changeAll = (fn) => { OE.mutate(fn); OE.commit('edit'); };
     if (o.type === 'rect') wrap.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: o.radius, onInput: (v) => { draw.radius = v; OE.mutate((q) => { q.radius = v; }); }, onChange: () => OE.commit('edit') }).el);
-    if (o.type === 'polygon') {
-      wrap.appendChild(ui().slider({ label: t('sides'), min: o.star ? 5 : 3, max: 16, value: o.sides, onInput: (v) => { draw.sides = v; OE.mutate((q) => { q.sides = v; }); }, onChange: () => OE.commit('edit') }).el);
+    if (o.type === 'polygon' && o.shape === 'trap') {
+      wrap.appendChild(ui().slider({ label: t('trap_top'), min: 0, max: 100, value: Math.round(o.top * 100), unit: '%', onInput: (v) => { draw.top = v / 100; OE.mutate((q) => { q.top = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
+      wrap.appendChild(ui().slider({ label: t('trap_skew'), min: -100, max: 100, value: Math.round(o.skew || 0), unit: '%', onInput: (v) => { draw.tskew = v; OE.mutate((q) => { q.skew = v; }); }, onChange: () => OE.commit('edit') }).el);
+    } else if (o.type === 'polygon' && o.shape === 'para') {
+      wrap.appendChild(ui().slider({ label: t('trap_skew'), min: -80, max: 80, value: Math.round(o.skew), unit: '%', onInput: (v) => { draw.pskew = v; OE.mutate((q) => { q.skew = v; }); }, onChange: () => OE.commit('edit') }).el);
+    } else if (o.type === 'polygon') {
+      wrap.appendChild(ui().slider({ label: t('sides'), min: 3, max: 16, value: o.sides, onInput: (v) => { draw.sides = v; OE.mutate((q) => { q.sides = v; }); }, onChange: () => OE.commit('edit') }).el);
       if (o.star) wrap.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(o.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; OE.mutate((q) => { q.inner = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
     }
-    if (o.type === 'arrow') wrap.appendChild(ui().select({
+    if (o.type === 'lens') {
+      wrap.appendChild(ui().slider({ label: t('lens_mag'), min: 1.2, max: 8, step: 0.1, value: o.mag, unit: '×', onInput: (v) => { draw.lensMag = v; OE.mutate((q) => { q.mag = v; }); }, onChange: () => OE.commit('edit') }).el);
+      wrap.appendChild(ui().select({ label: t('lens_shape'), value: o.shape, onChange: (v) => { draw.lensShape = v; changeAll((q) => { q.shape = v; }); }, options: [{ v: 'circle', l: t('lens_circle') }, { v: 'round', l: t('lens_round') }, { v: 'rect', l: t('lens_rect') }] }).el);
+      wrap.appendChild(ui().check({ label: t('lens_link'), value: o.link !== false, onChange: (v) => changeAll((q) => { q.link = v; }) }).el);
+    }
+    if (o.type === 'arrow' && o.dim) {
+      wrap.appendChild(dimOptions((k) => o[k], (k, v) => OE.mutate((q) => { if (q.dim) q[k] = v; }), () => { OE.commit('edit'); }));
+      wrap.appendChild(ui().colorRow({ label: t('dim_tcol'), value: o.tcol || '#ffffff', onInput: (v) => OE.mutate((q) => { q.tcol = v; }), onChange: () => OE.commit('edit') }).el);
+      wrap.appendChild(ui().check({ label: t('dim_plate'), value: o.plate !== false, onChange: (v) => { OE.mutate((q) => { q.plate = v; }); OE.commit('edit'); } }).el);
+      wrap.appendChild(ui().btn({ icon: 'dimension', label: t('dim_calibrate'), title: t('dim_calibrate_hint'), cls: 'compact', onClick: async () => {
+        const len = Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]);
+        const v = await ui().prompt(t('dim_calibrate_q'), '');
+        const m = /^\s*([0-9.,٠-٩٫]+)\s*(.*)$/.exec(String(v || '').replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 1632).replace(/[٫,]/g, '.'));
+        if (!m || !(parseFloat(m[1]) > 0) || len < 1) return;
+        const k = parseFloat(m[1]) / len, lab = m[2].trim();
+        Object.assign(draw.dim, { unit: 'custom', k, ulabel: lab });
+        OE.mutate((q) => { if (q.dim) { q.unit = 'custom'; q.k = k; q.ulabel = lab; } }); OE.commit('edit'); PV.tools.renderPanel();
+      } }));
+    } else if (o.type === 'arrow') wrap.appendChild(ui().select({
       label: t('arrow_head'), value: o.head, onChange: (v) => { draw.head = v; changeAll((q) => { q.head = v; }); },
       options: [{ v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }],
     }).el);
@@ -196,8 +247,15 @@
       else {
         const s = draw.sub;
         if (s === 'rect') opts.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: draw.radius, onInput: (v) => { draw.radius = v; } }).el);
-        if (s === 'polygon' || s === 'star') opts.appendChild(ui().slider({ label: t('sides'), min: s === 'star' ? 5 : 3, max: 16, value: Math.max(draw.sides, s === 'star' ? 5 : 3), onInput: (v) => { draw.sides = v; } }).el);
+        if (s === 'trap') { opts.appendChild(ui().slider({ label: t('trap_top'), min: 0, max: 100, value: Math.round(draw.top * 100), unit: '%', onInput: (v) => { draw.top = v / 100; } }).el); opts.appendChild(ui().slider({ label: t('trap_skew'), min: -100, max: 100, value: draw.tskew, unit: '%', onInput: (v) => { draw.tskew = v; } }).el); }
+        if (s === 'para') opts.appendChild(ui().slider({ label: t('trap_skew'), min: -80, max: 80, value: draw.pskew, unit: '%', onInput: (v) => { draw.pskew = v; } }).el);
+        if (s === 'polygon' || s === 'star') opts.appendChild(ui().slider({ label: t('sides'), min: 3, max: 16, value: Math.max(draw.sides, 3), onInput: (v) => { draw.sides = v; } }).el);
         if (s === 'star') opts.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(draw.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; } }).el);
+        if (s === 'lens') {
+          opts.appendChild(ui().slider({ label: t('lens_mag'), min: 1.2, max: 8, step: 0.1, value: draw.lensMag, unit: '×', onInput: (v) => { draw.lensMag = v; } }).el);
+          opts.appendChild(ui().select({ label: t('lens_shape'), value: draw.lensShape, onChange: (v) => { draw.lensShape = v; }, options: [{ v: 'circle', l: t('lens_circle') }, { v: 'round', l: t('lens_round') }, { v: 'rect', l: t('lens_rect') }] }).el);
+        }
+        if (s === 'dim') opts.appendChild(dimOptions((k) => draw.dim[k], () => {}, () => {}));
         if (s === 'arrow') opts.appendChild(ui().select({ label: t('arrow_head'), value: draw.head, onChange: (v) => { draw.head = v; }, options: [{ v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }] }).el);
         if (s === 'arc') {
           opts.appendChild(ui().select({ label: t('arc_mode'), value: draw.arcMode, onChange: (v) => { draw.arcMode = v; }, options: [{ v: 'open', l: t('arc_open') }, { v: 'chord', l: t('arc_chord') }, { v: 'pie', l: t('arc_pie') }] }).el);

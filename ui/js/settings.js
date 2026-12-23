@@ -10,7 +10,7 @@
     next: 'ArrowRight', prev: 'ArrowLeft', toggleBrowse: 'Enter', del: 'Delete', selectAll: 'Ctrl+A', deselect: 'Ctrl+D', invertSelection: 'Ctrl+I',
     // mouse shortcuts (modifier + mouse action)
     healSource: 'Ctrl+Click', brushSize: 'Ctrl+Wheel', brushHardness: 'Ctrl+Alt+Wheel', brushFlow: 'Ctrl+Shift+Wheel', drawSelectTool: 'RightClick', selTolerance: 'Ctrl+Alt+Wheel',
-    copyImage: 'Ctrl+C', closeTab: 'Ctrl+W',
+    copyImage: 'Ctrl+C', closeTab: 'Ctrl+W', newCanvas: 'Ctrl+N',
   };
 
   const defaults = () => ({

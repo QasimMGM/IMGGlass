@@ -42,6 +42,21 @@
   UI.section = (title, ...kids) =>
     h('div', { class: 'psec' }, title ? h('div', { class: 'ptitle' }, title) : null, ...kids);
 
+  // collapsible sub-section; open/closed state is remembered per key
+  UI.fold = (key, title, defOpen, ...kids) => {
+    const get = () => { try { const f = PV.settings.data.folds || {}; return key in f ? !!f[key] : defOpen; } catch (e) { return defOpen; } };
+    let open = get();
+    const body = h('div', { class: 'foldbody' }, ...kids);
+    const ic = h('span', { class: 'foldic' });
+    const head = h('div', { class: 'ptitle sub foldhead', role: 'button', tabindex: '0' }, h('span', null, title), ic);
+    const apply = () => { body.style.display = open ? '' : 'none'; ic.innerHTML = ''; ic.appendChild(UI.icon(open ? 'chevd' : (PV.i18n.isRtl() ? 'chevl' : 'chevr'), 16)); head.classList.toggle('open', open); };
+    const toggle = () => { open = !open; apply(); try { const f = Object.assign({}, PV.settings.data.folds || {}); f[key] = open; PV.settings.set('folds', f); } catch (e) { /* ignore */ } };
+    head.addEventListener('click', toggle);
+    head.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    apply();
+    return h('div', { class: 'fold' }, head, body);
+  };
+
   UI.row = (...kids) => h('div', { class: 'prow' }, ...kids);
 
   // Slider with number box. returns {el, get, set}
