@@ -291,7 +291,12 @@
   function objOptions(o) {
     const wrap = h('div');
     const changeAll = (fn) => { OE.mutate(fn); OE.commit('edit'); };
-    if (o.type === 'rect') wrap.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: o.radius, onInput: (v) => { draw.radius = v; OE.mutate((q) => { q.radius = v; }); }, onChange: () => OE.commit('edit') }).el);
+    if (o.type === 'rect') wrap.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: o.radius, onInput: (v) => { draw.radius = v; OE.mutate((q) => { q.radius = v; delete q.rr; }); }, onChange: () => OE.commit('edit') }).el);
+    if (o.type === 'rect') {
+      const rv = o.rr || [o.radius || 0, o.radius || 0, o.radius || 0, o.radius || 0];
+      const fld = (i, key) => ui().num({ label: t(key), value: Math.round(rv[i]), min: 0, onChange: (v) => { OE.mutate((q) => { const b = q.rr ? q.rr.slice() : [q.radius || 0, q.radius || 0, q.radius || 0, q.radius || 0]; b[i] = Math.max(0, v); q.rr = b; }); OE.commit('edit'); } }).el;
+      wrap.appendChild(ui().fold('rr', t('rr_corners'), false, ui().row(fld(0, 'rr_tl'), fld(1, 'rr_tr')), ui().row(fld(3, 'rr_bl'), fld(2, 'rr_br')), h('div', { class: 'hint' }, t('rr_hint'))));
+    }
     if (o.type === 'polygon' && o.shape === 'trap') {
       wrap.appendChild(ui().slider({ label: t('trap_top'), min: 0, max: 100, value: Math.round(o.top * 100), unit: '%', onInput: (v) => { draw.top = v / 100; OE.mutate((q) => { q.top = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
       wrap.appendChild(ui().slider({ label: t('trap_skew'), min: -100, max: 100, value: Math.round(o.skew || 0), unit: '%', onInput: (v) => { draw.tskew = v; OE.mutate((q) => { q.skew = v; }); }, onChange: () => OE.commit('edit') }).el);
@@ -303,6 +308,7 @@
       wrap.appendChild(ui().slider({ label: t('sides'), min: 3, max: 16, value: o.sides, onInput: (v) => { draw.sides = v; OE.mutate((q) => { q.sides = v; }); }, onChange: () => OE.commit('edit') }).el);
       if (o.star) wrap.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(o.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; OE.mutate((q) => { q.inner = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
     }
+    if (o.type === 'pen') wrap.appendChild(h('div', { class: 'hint' }, t('pen_edit_hint')));
     const sk = memKey(o);
     if (SPECS[sk] && !(o.type === 'arrow' && o.dim)) {
       wrap.appendChild(specOptions(sk, (k) => (k === 'bend' ? (o.bend || 0) : o[k]), (k, v) => {
@@ -346,6 +352,11 @@
       label: t('arrow_head'), value: o.head, onChange: (v) => { draw.head = v; changeAll((q) => { q.head = v; }); },
       options: [{ v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }],
     }).el);
+    if (o.type === 'arrow' && !o.dim && o.head !== 'block') {
+      const filled = o.head === 'single' || o.head === 'double';
+      wrap.appendChild(ui().slider({ label: t('ah_len'), min: 30, max: 600, value: Math.round((o.hsc || 1) * 100), unit: '%', onInput: (v) => OE.mutate((q) => { q.hsc = v / 100; }), onChange: () => OE.commit('edit') }).el);
+      wrap.appendChild(ui().slider({ label: t('ah_wid'), min: 10, max: 150, value: Math.round((o.hwr || (filled ? 0.45 : 0.5)) * 100), unit: '%', onInput: (v) => OE.mutate((q) => { q.hwr = v / 100; }), onChange: () => OE.commit('edit') }).el);
+    }
     if (o.type === 'arc') {
       wrap.appendChild(ui().select({
         label: t('arc_mode'), value: o.mode, onChange: (v) => { draw.arcMode = v; changeAll((q) => { q.mode = v; q.fillOn = v !== 'open' && st().fillOn; }); },
@@ -452,7 +463,7 @@
       PV.viewer.canvas.style.cursor = c || (draw.sub === 'select' ? 'default' : 'crosshair');
       if (pen.obj) { pen.cursor = pt; PV.viewer.requestRender(); }
     },
-    dblClick(pt, e) { if (pen.obj) { pen.obj.anchors.pop(); penFinish(false); return; } if (draw.sub === 'select') OE.dblClick(pt, e); },
+    dblClick(pt, e) { if (pen.obj) { pen.obj.anchors.pop(); penFinish(false); return; } if (OE.penDbl(pt)) return; if (draw.sub === 'select') OE.dblClick(pt, e); },
     key(e) {
       if (pen.obj && (e.key === 'Enter')) { penFinish(false); return true; }
       if (pen.obj && e.key === 'Escape') { pen.obj = null; PV.viewer.requestRender(); return true; }

@@ -32,7 +32,8 @@
     const r = U.rad(o.rot || 0);
     const R = [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0];
     const K = [1, Math.tan(U.rad(o.sky || 0)), Math.tan(U.rad(o.skx || 0)), 1, 0, 0];
-    return mul(R, K);
+    const F = [o.flx ? -1 : 1, 0, 0, o.fly ? -1 : 1, 0, 0];
+    return mul(mul(R, K), F);
   };
   O.matrix = (o) => {
     const L = O.linear(o);
@@ -360,25 +361,25 @@
       return;
     }
     // end tangents: a straight arrow has one direction; a bent one (o.bend) follows its curve
-    const bend = o.bend || 0;
-    const C = bend ? [(p0[0] + p1[0]) / 2 + nx * bend * len, (p0[1] + p1[1]) / 2 + ny * bend * len] : null;
+    const bend = o.bend || 0, bsk = o.bsk || 0;
+    const C = bend || bsk ? [(p0[0] + p1[0]) / 2 + nx * bend * len + ux * bsk * len, (p0[1] + p1[1]) / 2 + ny * bend * len + uy * bsk * len] : null;
     const dirTo = (from, to) => { const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1; return [(to[0] - from[0]) / l, (to[1] - from[1]) / l]; };
     const d1 = C ? dirTo(C, p1) : [ux, uy], d0 = C ? dirTo(C, p0) : [-ux, -uy]; // outward directions at the two ends
     const tri = (tip, d) => {
       const px = -d[1], py = d[0];
       ctx.beginPath();
       ctx.moveTo(tip[0], tip[1]);
-      ctx.lineTo(tip[0] - d[0] * hs + px * hs * 0.45, tip[1] - d[1] * hs + py * hs * 0.45);
-      ctx.lineTo(tip[0] - d[0] * hs - px * hs * 0.45, tip[1] - d[1] * hs - py * hs * 0.45);
+      ctx.lineTo(tip[0] - d[0] * hs + px * hs * (o.hwr || 0.45), tip[1] - d[1] * hs + py * hs * (o.hwr || 0.45));
+      ctx.lineTo(tip[0] - d[0] * hs - px * hs * (o.hwr || 0.45), tip[1] - d[1] * hs - py * hs * (o.hwr || 0.45));
       ctx.closePath();
       ctx.fill();
     };
     const open = (tip, d) => {
       const px = -d[1], py = d[0];
       ctx.beginPath();
-      ctx.moveTo(tip[0] - d[0] * hs + px * hs * 0.5, tip[1] - d[1] * hs + py * hs * 0.5);
+      ctx.moveTo(tip[0] - d[0] * hs + px * hs * (o.hwr || 0.5), tip[1] - d[1] * hs + py * hs * (o.hwr || 0.5));
       ctx.lineTo(tip[0], tip[1]);
-      ctx.lineTo(tip[0] - d[0] * hs - px * hs * 0.5, tip[1] - d[1] * hs - py * hs * 0.5);
+      ctx.lineTo(tip[0] - d[0] * hs - px * hs * (o.hwr || 0.5), tip[1] - d[1] * hs - py * hs * (o.hwr || 0.5));
       ctx.stroke();
     };
     const filled = o.head === 'single' || o.head === 'double';
@@ -949,7 +950,8 @@
     switch (o.type) {
       case 'rect':
         ctx.beginPath();
-        if (o.radius > 0) ctx.roundRect(o.x, o.y, o.w, o.h, Math.min(o.radius, o.w / 2, o.h / 2)); else ctx.rect(o.x, o.y, o.w, o.h);
+        if (o.rr) { const mr = Math.min(o.w, o.h) / 2; ctx.roundRect(o.x, o.y, o.w, o.h, o.rr.map((v) => Math.max(0, Math.min(v || 0, mr)))); }
+        else if (o.radius > 0) ctx.roundRect(o.x, o.y, o.w, o.h, Math.min(o.radius, o.w / 2, o.h / 2)); else ctx.rect(o.x, o.y, o.w, o.h);
         finish(ctx, o);
         break;
       case 'ellipse': {
@@ -1412,12 +1414,54 @@
     return out;
   }
 
+  // ---- editing of the Bezier pen path ----
+  const bezAt = (p, q, t) => {
+    const u = 1 - t, P = [[p.x, p.y], [p.x + p.o[0], p.y + p.o[1]], [q.x + q.i[0], q.y + q.i[1]], [q.x, q.y]];
+    return [0, 1].map((k) => u * u * u * P[0][k] + 3 * u * u * t * P[1][k] + 3 * u * t * t * P[2][k] + t * t * t * P[3][k]);
+  };
+  const isSmooth = (a) => Math.hypot(a.i[0], a.i[1]) + Math.hypot(a.o[0], a.o[1]) > 0.01;
+  O.penSmooth = isSmooth;
+  // sharp <-> smooth; a smooth point gets handles along the direction between its neighbours
+  O.penToggle = (o, i) => {
+    const a = o.anchors[i];
+    if (!a) return;
+    if (isSmooth(a)) { a.i = [0, 0]; a.o = [0, 0]; return; }
+    const n = o.anchors.length, prev = o.anchors[i - 1] || (o.closed ? o.anchors[n - 1] : null), next = o.anchors[i + 1] || (o.closed ? o.anchors[0] : null);
+    const p = prev || a, q = next || a;
+    let dx = q.x - p.x, dy = q.y - p.y; const l = Math.hypot(dx, dy) || 1;
+    const dp = prev ? Math.hypot(a.x - prev.x, a.y - prev.y) : 0, dn = next ? Math.hypot(next.x - a.x, next.y - a.y) : 0;
+    dx /= l; dy /= l;
+    a.o = next ? [dx * dn / 3, dy * dn / 3] : [0, 0];
+    a.i = prev ? [-dx * dp / 3, -dy * dp / 3] : [0, 0];
+  };
+  // add a point on the path at the place nearest to (lx, ly) (local to the object frame, not offset by o.x/o.y); the shape does not change
+  O.penInsert = (o, lx, ly) => {
+    const a = o.anchors, n = a.length, segs = o.closed ? n : n - 1;
+    let best = null;
+    for (let s = 0; s < segs; s++) {
+      const p = a[s], q = a[(s + 1) % n];
+      for (let k = 0; k <= 40; k++) {
+        const t = k / 40, pt = bezAt(p, q, t), dd = Math.hypot(pt[0] - (lx - o.x), pt[1] - (ly - o.y));
+        if (!best || dd < best.d) best = { d: dd, s, t };
+      }
+    }
+    if (!best || best.t < 0.02 || best.t > 0.98) return -1;
+    const p = a[best.s], q = a[(best.s + 1) % n], t = best.t;
+    const lerp = (u, v) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+    const P0 = [p.x, p.y], P1 = [p.x + p.o[0], p.y + p.o[1]], P2 = [q.x + q.i[0], q.y + q.i[1]], P3 = [q.x, q.y];
+    const A = lerp(P0, P1), B = lerp(P1, P2), C = lerp(P2, P3), D = lerp(A, B), E = lerp(B, C), F = lerp(D, E);
+    p.o = [A[0] - p.x, A[1] - p.y];
+    q.i = [C[0] - q.x, C[1] - q.y];
+    a.splice(best.s + 1, 0, { x: F[0], y: F[1], i: [D[0] - F[0], D[1] - F[1]], o: [E[0] - F[0], E[1] - F[1]] });
+    return best.s + 1;
+  };
+
   O.hit = (o, x, y, k = 1) => {
     const [lx, ly] = O.apply(O.invert(O.matrix(o)), x, y);
     const tol = 6 / k;
-    if (o.type === 'arrow' && o.bend && o.pts.length === 2) {
+    if (o.type === 'arrow' && (o.bend || o.bsk) && o.pts.length === 2) {
       const a = o.pts[0], b = o.pts[1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
-      const cxp = (a[0] + b[0]) / 2 + nx * o.bend * len, cyp = (a[1] + b[1]) / 2 + ny * o.bend * len;
+      const cxp = (a[0] + b[0]) / 2 + nx * (o.bend || 0) * len + ny * (o.bsk || 0) * len, cyp = (a[1] + b[1]) / 2 + ny * (o.bend || 0) * len - nx * (o.bsk || 0) * len;
       const reach = Math.max(tol, o.sw / 2 + tol);
       let prev = a;
       for (let i = 1; i <= 24; i++) {

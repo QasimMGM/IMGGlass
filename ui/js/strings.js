@@ -1059,4 +1059,13 @@ PV.i18n.add({
   "pbar_val": ["القيمة", "Value"],
   "pbar_round": ["أطراف دائرية", "Rounded ends"],
   "pbar_txt": ["إظهار النسبة", "Show percentage"],
+  "ah_len": ["طول الرأس", "Head length"],
+  "ah_wid": ["عرض الرأس", "Head width"],
+  "pen_edit_hint": ["النقاط الخضراء: اسحب نقطة لتحريكها، انقر عليها لإظهار مقبضيها. نقر مزدوج على نقطة = حادة/مقوسة، نقر مزدوج على الخط = إضافة نقطة، Delete = حذف النقطة المحددة، Alt أثناء سحب مقبض = كسر التماثل.", "Green points: drag to move, click to show its handles. Double-click a point = sharp/smooth, double-click the line = add a point, Delete = remove the selected point, Alt while dragging a handle = break symmetry."],
+  "rr_corners": ["أركان مستقلة", "Individual corners"],
+  "rr_tl": ["أعلى يسار", "Top left"],
+  "rr_tr": ["أعلى يمين", "Top right"],
+  "rr_bl": ["أسفل يسار", "Bottom left"],
+  "rr_br": ["أسفل يمين", "Bottom right"],
+  "rr_hint": ["المقابض الخضراء: السحب يقوّس الأركان الأربعة. Shift + نقر على مقبض أو أكثر يحدد الأركان التي تتحرك وحدها.", "Green handles: dragging rounds all four corners. Shift+click one or more handles to move only those corners."],
 });

@@ -674,7 +674,7 @@
     flipH: () => state.cur && PV.edit.flip(state.cur, true), flipV: () => state.cur && PV.edit.flip(state.cur, false), favorite: () => A.toggleFavoriteImage(),
     next: () => A.navigate(1), prev: () => A.navigate(-1), toggleBrowse: () => A.toggleBrowse(),
     // in the Draw tool the keys work on the shapes only (never on the picture); elsewhere on the picture selection / file
-    del: () => { if (state.cur && PV.oe.selected().length) PV.oe.remove(); else if (state.tool !== 'draw') A.deleteCurrentFile(); },
+    del: () => { if (state.cur && PV.oe.penDelete && PV.oe.penDelete()) return; if (state.cur && PV.oe.selected().length) PV.oe.remove(); else if (state.tool !== 'draw') A.deleteCurrentFile(); },
     selectAll: () => { if (!state.cur) return; if (state.tool === 'draw') PV.oe.setSel(state.cur.objects.map((o) => o.id)); else state.cur.selectAll(); },
     deselect: () => { if (!state.cur) return; if (state.tool === 'draw') PV.oe.setSel([]); else state.cur.clearMask(); }, invertSelection: () => state.cur && state.cur.invertMask(),
     copyImage: () => A.copyImage(), closeTab: () => state.cur && A.closeDoc(state.cur), newCanvas: () => A.newCanvas(),
