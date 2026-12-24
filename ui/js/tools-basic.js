@@ -236,7 +236,7 @@
         options: [sz.unit].concat(UNITS.filter((u) => u !== sz.unit)).map((u) => ({ v: u, l: t(u === '%' ? 'u_percent' : 'u_' + u) })),
         onChange: (v) => { sz.unit = v; dpiRow.style.display = v === 'px' || v === '%' ? 'none' : ''; refreshers.forEach((f) => f()); },
       });
-      body.appendChild(ui().section(t('units'), unitSel.el, dpiRow));
+      const unitsSec = ui().section(t('units'), unitSel.el, dpiRow);
 
       // ---- image size ----
       const wIn = ui().num({ label: t('width'), value: 0, min: 0.01, step: 'any' });
@@ -263,7 +263,7 @@
         options: [{ v: 'smooth', l: t('q_keep') }, { v: 'enhance', l: t('q_enhance') }, { v: 'ai', l: t('q_ai') }, { v: 'pixel', l: t('q_pixel') }],
         onChange: (v) => { sz.qual = v; },
       });
-      body.appendChild(ui().section(t('image_size'), h('div', { class: 'ratiorow' }, wIn.el, h('div', { class: 'rbtns' }, linkBtn, swapBtn), hIn.el), qual.el, bar('size')));
+      const sizeSec = ui().section(t('image_size'), h('div', { class: 'ratiorow' }, wIn.el, h('div', { class: 'rbtns' }, linkBtn, swapBtn), hIn.el), qual.el, bar('size'));
 
       // ---- canvas size (grows equally, or per side with the four arrows) ----
       const cwIn = ui().num({ label: t('width'), value: 0, step: 'any' });
@@ -342,7 +342,6 @@
       const activateCrop = () => { if (sz.active !== 'canvas') { sz.active = 'canvas'; PV.viewer.requestRender(); } };
       cropSec.addEventListener('pointerdown', activateCrop);
       cropSec.addEventListener('focusin', activateCrop);
-      body.appendChild(cropSec);
 
       // ---- trim edges (kept complete) ----
       const mode = ui().select({
@@ -350,7 +349,7 @@
         options: [{ v: 'transparent', l: t('trim_transparent') }, { v: 'color', l: t('trim_color') }],
       });
       const tol = ui().slider({ label: t('tolerance'), min: 0, max: 60, value: 8 });
-      body.appendChild(ui().section(t('trim'), mode.el, tol.el, h('div', { class: 'applyrow' },
+      const trimSec = ui().section(t('trim'), mode.el, tol.el, h('div', { class: 'applyrow' },
         ui().btn({
           label: t('trim'), icon: 'crop', onClick: () => {
             const r = PV.edit.trimRect(d, mode.get(), tol.get());
@@ -366,7 +365,7 @@
             restoreAll(d);
           },
         }),
-        d.mask ? ui().btn({ label: t('crop_to_selection'), icon: 'select', onClick: () => { const r = PV.edit.maskBounds(d); if (r) { PV.edit.crop(d, r, 'transparent'); T.renderPanel(); } } }) : null)));
+        d.mask ? ui().btn({ label: t('crop_to_selection'), icon: 'select', onClick: () => { const r = PV.edit.maskBounds(d); if (r) { PV.edit.crop(d, r, 'transparent'); T.renderPanel(); } } }) : null));
 
       // ---- rotate & flip ----
       const ib = (icon, title, fn) => ui().btn({ icon, title, onClick: fn, cls: 'icononly' });
@@ -382,14 +381,20 @@
       const op = (m) => () => { sz.m = mulM(m, sz.m); mark('rotate'); };
       flipBtns.h = ib('fliph', t('flip_h'), op([-1, 0, 0, 1]));
       flipBtns.v = ib('flipv', t('flip_v'), op([1, 0, 0, -1]));
-      body.appendChild(ui().section(t('rotate_flip'),
+      const rotSec = ui().section(t('rotate_flip'),
         h('div', { class: 'btnrow' }, ib('rotl', t('rotate_left'), op([0, -1, 1, 0])), ib('rotr', t('rotate_right'), op([0, 1, -1, 0])), flipBtns.h, flipBtns.v),
         ang.el,
         rbg.el,
-        bar('rotate')));
-      body.appendChild(h('div', { class: 'hint' }, t('pending_hint')));
-      // touching any other section switches the crop frame off
-      [...body.querySelectorAll('.psec')].forEach((sec) => { if (sec !== cropSec) sec.addEventListener('pointerdown', () => { if (sz.active === 'canvas') { sz.active = null; PV.viewer.requestRender(); } }); });
+        bar('rotate'));
+      // four connected tabs: size / crop / trim edges / rotate & flip (the unit row is shared by size and crop)
+      const hint = () => h('div', { class: 'hint' }, t('pending_hint'));
+      const tabs = [['size', 'dtab_size', [unitsSec, sizeSec, hint()]], ['crop', 'dtab_crop', [unitsSec, cropSec]],
+        ['trim', 'dtab_trim', [trimSec]], ['rotate', 'dtab_rotate', [rotSec, hint()]]];
+      if (!tabs.some((x) => x[0] === sz.tab)) sz.tab = 'size';
+      if (sz.tab === 'crop' && !sz.active) sz.active = 'canvas';
+      body.appendChild(h('div', { class: 'ptabs' }, ...tabs.map(([id, key]) => h('button', { type: 'button', class: 'ptab' + (sz.tab === id ? ' on' : ''),
+        onclick: () => { sz.tab = id; sz.active = id === 'crop' ? 'canvas' : null; PV.viewer.requestRender(); T.renderPanel(); } }, t(key)))));
+      tabs.forEach(([id, , kids]) => { if (id === sz.tab) kids.forEach((k) => body.appendChild(k)); });
     },
     pointerDown(pt) {
       const d = doc();

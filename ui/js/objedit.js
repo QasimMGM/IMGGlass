@@ -114,6 +114,20 @@
         add('sk', [o.x + o.w / 2 + (sk / 100) * o.w / 2, o.y], (q, lx) => { q.skew = Math.round(clampN(((2 * (lx - (q.x + q.w / 2))) / q.w) * 100, -80, 80)); }, (q) => Math.round(q.skew) + '%');
       }
     }
+    if (t === 'lens' && o.w > 1 && o.h > 1) {
+      // arm width: at the corner where the arm meets the circle; magnification: inside the rim (drag inwards = stronger)
+      const G = O.lensGeom(o);
+      if (G.dist > G.rr * 1.02) {
+        const back = Math.sqrt(Math.max(0, G.rr * G.rr - G.bw * G.bw)) * 0.85;
+        add('aw', [G.cx + G.ux * back + G.nx * G.bw, G.cy + G.uy * back + G.ny * G.bw],
+          (q, lx, ly) => { const g = O.lensGeom(q); q.aw = Math.round(clampN((Math.abs((lx - g.cx) * g.nx + (ly - g.cy) * g.ny) / g.rr) * 100, 10, 95)); },
+          (q) => Math.round(q.aw == null ? 45 : q.aw) + '%');
+      }
+      const mg = clampN(o.mag || 2.5, 1.1, 8), dm = G.rr * (0.95 - 0.1 * mg);
+      add('mag', [G.cx - G.ux * dm, G.cy - G.uy * dm],
+        (q, lx, ly) => { const g = O.lensGeom(q); q.mag = Math.round(clampN((0.95 - Math.hypot(lx - g.cx, ly - g.cy) / g.rr) / 0.1, 1.1, 8) * 10) / 10; },
+        (q) => '×' + (q.mag || 2.5).toFixed(1));
+    }
     if (t === 'ellipse') {
       const s1 = o.s1 == null ? 0 : o.s1, s2 = o.s2 == null ? 360 : o.s2;
       let sw = (((s2 - s1) % 360) + 360) % 360; if (sw === 0 && s2 !== s1) sw = 360;
@@ -232,7 +246,8 @@
         const cm = [2 * lx - 0.5 * (A[0] + B[0]), 2 * ly - 0.5 * (A[1] + B[1])];
         const rx = cm[0] - (A[0] + B[0]) / 2, ry = cm[1] - (A[1] + B[1]) / 2;
         q.bend = Math.round(clampN((rx * NX + ry * NY) / L, -1.5, 1.5) * 100) / 100;
-        q.bsk = (e && e.shiftKey) ? 0 : Math.round(clampN((rx * NY - ry * NX) / L, -1.5, 1.5) * 100) / 100;
+        q.bsk = Math.round(clampN((rx * NY - ry * NX) / L, -1.5, 1.5) * 100) / 100;
+        if (e && e.shiftKey) { q.bend = 0; q.bsk = 0; }   // Shift keeps the line straight
       }, (q) => Math.round((q.bend || 0) * 100) + '% / ' + Math.round((q.bsk || 0) * 100) + '%');
     }
     if (t === 'polygon' && o.shape === 'plus') {
@@ -466,6 +481,7 @@
     if (one && one.type === 'pen' && OE.penDbl(pt)) return true;
     if (one) {
       const hh = hitHandle(one, pt, z);
+      if (hh && hh.id === 'bend' && one.type === 'arrow') { one.bend = 0; one.bsk = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
       if (hh && hh.id === 'pivot') { one.pivot = null; O.sync(one); d.commit('pivot'); PV.viewer.requestRender(); return true; }
     }
     for (let i = d.objects.length - 1; i >= 0; i--) {
@@ -939,6 +955,13 @@
   OE.styleCaps = (kind, mode) => ({
     qr: { fill: false, stroke: false, sw: false, dash: false },
     mark: { fill: false, dash: false },
+    spiral: { fill: false },
+    wave: { fill: false },
+    brace: { fill: false },
+    polar: { fill: false },
+    grid: { fill: false },
+    line: { fill: false },
+    free: { fill: false },
     mouse: { sw: false, dash: false, fillLabel: 'style_highlight', strokeLabel: 'style_marker' },
     badge: { dash: false, fillLabel: 'style_badge_fill', strokeLabel: 'style_badge_ring' },
     fx: { fill: mode === 'black', dash: false, shadow: false, blur: false },
@@ -1021,11 +1044,13 @@
     return ui().section(t('obj_dimensions'), wrap);
   };
 
+  // a titled group: the name on its own line, its buttons underneath
+  const grp = (label, ...kids) => h('div', { class: 'agroup' }, h('div', { class: 'agtitle' }, label), ...kids);
   const mergeBlock = (sel) => {
     const ok = sel.length >= 2;
     const mb = (op, icon) => ui().btn({ icon, title: t('merge_' + op) + ' — ' + t('merge_' + op + '_tip'), cls: 'icononly' + (ok ? '' : ' disabled'), onClick: () => ok && PV.merge(op) });
     return h('div', null,
-      h('div', { class: 'field btnfield' }, h('span', { class: 'flabel', title: t('merge_shapes') }, t('merge_short')), h('div', { class: 'btnrow tight' }, mb('union', 'mergeunion'), mb('intersect', 'mergeintersect'), mb('exclude', 'mergeexclude'), mb('fragment', 'mergefragment'), mb('subtract', 'mergesubtract'))),
+      grp(t('merge_shapes'), h('div', { class: 'btnrow tight' }, mb('union', 'mergeunion'), mb('intersect', 'mergeintersect'), mb('exclude', 'mergeexclude'), mb('fragment', 'mergefragment'), mb('subtract', 'mergesubtract'))),
       ok ? null : h('div', { class: 'hint' }, t('merge_need_two')));
   };
 
@@ -1127,6 +1152,7 @@
         box.appendChild(sl('pattern_rows', 'rows', 1, 50));
         box.appendChild(sl('pattern_gx', 'gx', -200, 400, 'px'));
         box.appendChild(sl('pattern_gy', 'gy', -200, 400, 'px'));
+        box.appendChild(sl('pattern_brick', 'off', 0, 100, '%'));
         // where the first copy (the original) sits, measured from the top-left corner of the picture
         const b0 = O.aabb(o);
         const mv = (axis) => (v) => { const b = O.aabb(o); if (axis === 'x') o.tx = (o.tx || 0) + (v - b.x); else o.ty = (o.ty || 0) + (v - b.y); live(); };
@@ -1187,6 +1213,51 @@
     };
     build();
     return box;
+  };
+
+  // ---------- picture frame: pick a shape on the board as the frame of an inserted picture ----------
+  const FRAME_NO = ['line', 'arrow', 'free', 'image', 'lens', 'fx', 'spot', 'qr', 'mouse', 'scale', 'pbar', 'brace', 'mark', 'wave', 'grid', 'spiral', 'polar', 'table', 'badge'];
+  OE.frameOk = (q, img) => q !== img && !FRAME_NO.includes(q.type) && !(q.type === 'pen' && !q.closed);
+  OE.framePanel = (img) => {
+    const d = doc();
+    const wrap = h('div');
+    const rebuild = () => { PV.tools.renderPanel(); PV.viewer.requestRender(); };
+    const F = O.frameOf(img);
+    const cands = d.objects.filter((q) => OE.frameOk(q, img));
+    wrap.appendChild(ui().select({
+      label: t('frame_shape'), value: F ? F.id : '',
+      options: [{ v: '', l: '—' }].concat(cands.map((q) => ({ v: q.id, l: `${d.objects.indexOf(q) + 1} · ${typeName(q)}` }))),
+      onChange: (v) => { OE.mutate((q) => { q.frame = v || null; }); d.commit('frame'); rebuild(); },
+    }).el);
+    wrap.appendChild(ui().btn({ label: OE.framePick ? t('frame_picking') : t('frame_pick'), icon: 'select', cls: OE.framePick ? 'on' : '', onClick: () => {
+      OE.framePick = OE.framePick ? null : img.id; PV.viewer.canvas.style.cursor = OE.framePick ? 'crosshair' : ''; if (OE.framePick) PV.ui.toast(t('frame_pick_hint')); PV.tools.renderPanel();
+    } }));
+    if (F) {
+      const set = (k, v, live) => { OE.mutate((q) => { q[k] = v; }); if (!live) d.commit('frame'); PV.viewer.requestRender(); };
+      wrap.appendChild(ui().select({
+        label: t('frame_fit'), value: img.fit || 'cover',
+        options: [{ v: 'cover', l: t('fit_cover') }, { v: 'contain', l: t('fit_contain') }, { v: 'stretch', l: t('fit_stretch') }, { v: 'orig', l: t('fit_orig') }, { v: 'tile', l: t('fit_tile') }],
+        onChange: (v) => set('fit', v),
+      }).el);
+      wrap.appendChild(ui().slider({ label: t('frame_zoom'), min: 10, max: 400, value: img.fz || 100, unit: '%', onInput: (v) => set('fz', v, true), onChange: () => d.commit('frame') }).el);
+      wrap.appendChild(ui().slider({ label: t('frame_ox'), min: -100, max: 100, value: img.fox || 0, unit: '%', onInput: (v) => set('fox', v, true), onChange: () => d.commit('frame') }).el);
+      wrap.appendChild(ui().slider({ label: t('frame_oy'), min: -100, max: 100, value: img.foy || 0, unit: '%', onInput: (v) => set('foy', v, true), onChange: () => d.commit('frame') }).el);
+      wrap.appendChild(ui().btn({ label: t('frame_release'), icon: 'undo', onClick: () => { OE.mutate((q) => { q.frame = null; const r = q.img.height / q.img.width; q.h = q.w * r; O.sync(q); }); d.commit('frame'); rebuild(); } }));
+    }
+    return ui().section(t('frame_title'), wrap);
+  };
+  // the next click on a shape (image tool) makes it the frame
+  OE.framePickAt = (pt) => {
+    if (!OE.framePick) return false;
+    const d = doc(), img = d.objects.find((q) => q.id === OE.framePick);
+    OE.framePick = null; PV.viewer.canvas.style.cursor = '';
+    if (!img) return true;
+    for (let i = d.objects.length - 1; i >= 0; i--) {
+      const q = d.objects[i];
+      if (OE.frameOk(q, img) && O.hit(q, pt.x, pt.y, d.zoom)) { OE.setSel([img.id]); OE.mutate((x) => { x.frame = q.id; }); d.commit('frame'); break; }
+    }
+    PV.tools.renderPanel(); PV.viewer.requestRender();
+    return true;
   };
 
   OE.arrangePanel = (opts = {}) => {
@@ -1255,9 +1326,9 @@
     });
     const ib = (icon, title, fn) => ui().btn({ icon, title, onClick: fn, cls: 'icononly' });
     // one line per group: a short name, then its buttons
-    const line = (label, ...btns) => h('div', { class: 'field btnfield' }, h('span', { class: 'flabel' }, label), h('div', { class: 'btnrow tight' }, ...btns));
+    const line = (label, ...btns) => grp(label, h('div', { class: 'btnrow tight' }, ...btns));
     const patternPart = () => ui().section(null, sel.length === 1 ? patternBlock() : null, repeatBlock());
-    if (opts.part === 'pattern') return patternPart();
+    if (opts.part === 'pattern') return ui().section(null, sel.length === 1 ? patternBlock() : null);
     const rows = [
       line(t('turn_flip'), ib('rotl', t('rotate_left'), () => turn('rl')), ib('rotr', t('rotate_right'), () => turn('rr')), ib('fliph', t('flip_h'), () => turn('fh')), ib('flipv', t('flip_v'), () => turn('fv'))),
       line(t('layers'), ib('front', t('bring_front'), front), ib('moveup', t('bring_forward'), fwd), ib('movedown', t('send_backward'), bwd), ib('back2', t('send_back'), back)),
@@ -1266,7 +1337,7 @@
       line(t('distribute'), ib('distH', t('distribute_h'), () => distribute(true)), ib('distV', t('distribute_v'), () => distribute(false))),
       opts.merge || sel.length > 1 ? mergeBlock(sel) : null,
     ];
-    if (opts.part === 'arrange') return ui().section(null, ...rows);
+    if (opts.part === 'arrange') return ui().section(null, ...rows, grp(t('repeat'), repeatBlock()));
     return ui().section(t('arrange'), ...rows, patternPart());
   };
 

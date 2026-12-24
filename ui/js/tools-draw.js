@@ -36,14 +36,14 @@
   });
 
   // ======================= Draw =======================
-  const draw = { sub: 'select', sides: 5, inner: 0.45, top: 0.6, tskew: 0, pskew: 30, rlv: 0, rrv: 0, rtx: 0, head: 'single', lensMag: 2.5, lensAw: 45, lensD: 0, lensStroke: null, lensSw: null, dim: { unit: 'px', dec: 0, fs: 28, ext: 24, k: 1, ulabel: '', mode: 'free', stroke: '#000000', sw: 3, tcol: '#ffffff', plate: true },
+  const draw = { sub: 'select', sides: 5, inner: 0.45, top: 0.6, tskew: 0, pskew: 30, rlv: 0, rrv: 0, rtx: 0, head: 'none', lensMag: 2.5, lensAw: 45, lensD: 0, lensStroke: null, lensSw: null, dim: { unit: 'px', dec: 0, fs: 28, ext: 24, k: 1, ulabel: '', mode: 'free', stroke: '#000000', sw: 3, tcol: '#ffffff', plate: true },
     sp: { turns: 4, a1: 0, a2: 360 }, pg: { rings: 5, spokes: 8, a1: 0, a2: 360 }, cg: { teeth: 12, holeP: 30, rootP: 78, tipP: 35, gapP: 30, tr: 0, gr: 0 }, qr: { text: '', ec: 'M', qm: 2, qfg: '#000000', qbg: '#ffffff', bgOn: true }, arcMode: 'open', a1: 200, a2: 340, radius: 0, emoji: '😀', badge: 1, penFill: true, click: 'left', hole: 0, s1: 0, s2: 360, last: {} };
   const pen = { obj: null, drag: null, cursor: null };
   let creating = null;
 
   const SUBS = [
-    ['select', 'mouse', 'sub_select'], ['pen', 'pen', 'sub_pen'], ['pencil', 'pencil', 'sub_pencil'], ['line', 'line', 'sub_line'], ['arrow', 'arrow', 'sub_arrow'],
-    ['carrow', 'curvedarrow', 'sub_carrow'], ['barrow', 'blockarrow', 'sub_barrow'], ['brace', 'brace', 'sub_brace'], ['mark', 'checkmark', 'sub_mark'],
+    ['select', 'mouse', 'sub_select'], ['pen', 'pen', 'sub_pen'], ['pencil', 'pencil', 'sub_pencil'], ['line', 'line', 'sub_line'],
+    ['barrow', 'blockarrow', 'sub_barrow'], ['brace', 'brace', 'sub_brace'], ['mark', 'checkmark', 'sub_mark'],
     ['dim', 'dimension', 'sub_dim'], ['scale', 'scalebar', 'sub_scale'], ['lens', 'lens', 'sub_lens'], ['fx', 'blurfx', 'sub_fx'], ['spot', 'spotlight', 'sub_spot'],
     ['rect', 'rect', 'sub_rect'], ['ellipse', 'ellipse', 'sub_ellipse'], ['polygon', 'polygon', 'sub_polygon'], ['star', 'starshape', 'sub_star'],
     ['tri', 'triangle', 'sub_tri'], ['trap', 'trapezoid', 'sub_trap'], ['para', 'parallelogram', 'sub_para'], ['rhomb', 'rhombus', 'sub_rhomb'],
@@ -54,7 +54,7 @@
   ];
   // tool groups: [id, icon, [sub ids], title key]
   const GROUPS = [
-    ['open', 'pen', ['pen', 'pencil', 'line', 'arrow', 'carrow', 'arc', 'spiral', 'wave', 'brace', 'mark'], 'grp_open'],
+    ['open', 'pen', ['pen', 'pencil', 'line', 'arc', 'spiral', 'wave', 'brace', 'mark'], 'grp_open'],
     ['closed', 'rect', ['rect', 'tri', 'trap', 'para', 'rhomb', 'polygon', 'star', 'ellipse', 'heart', 'plus', 'crescent', 'cloud', 'flower', 'cog', 'barrow'], 'grp_closed'],
     ['measure', 'dimension', ['dim', 'scale', 'grid', 'polar', 'pbar'], 'grp_measure'],
     ['fx', 'blurfx', ['lens', 'fx', 'spot'], 'grp_fx'],
@@ -73,7 +73,7 @@
   const DEFSIZE = { barrow: [240, 120], brace: [50, 200], mark: [100, 100], scale: [300, 24], fx: [240, 140], spot: [260, 180], heart: [160, 150], plus: [140, 140], crescent: [140, 160], cloud: [240, 160], flower: [160, 160], wave: [300, 60], grid: [240, 240], pbar: [300, 32], cog: [160, 160], spiral: [160, 160], polar: [160, 160] };
   const memKey = (o) => (o.type === 'polygon' ? o.shape : o.type === 'arrow' && !o.dim ? 'carrow' : o.type);
 
-  function typeOf(sub) { return sub === 'pencil' ? 'free' : (sub === 'star' || POLY_SHAPES.includes(sub)) ? 'polygon' : sub === 'badge' ? 'badge' : (sub === 'dim' || sub === 'carrow') ? 'arrow' : sub; }
+  function typeOf(sub) { return sub === 'pencil' ? 'free' : (sub === 'star' || POLY_SHAPES.includes(sub)) ? 'polygon' : sub === 'badge' ? 'badge' : (sub === 'dim' || sub === 'line') ? 'arrow' : sub; }
 
 
   function startCreate(pt) {
@@ -82,7 +82,6 @@
     const o = base(type);
     if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (sub === 'trap') { o.shape = 'trap'; o.top = draw.top; o.skew = draw.tskew; } if (sub === 'para') { o.shape = 'para'; o.skew = draw.pskew; } if (sub === 'rhomb') { o.shape = 'rhomb'; o.lv = draw.rlv; o.rv = draw.rrv; o.tx = draw.rtx; } if (sub === 'tri') { o.shape = 'tri'; o.tx = draw.ttx || 0; } }
     if (type === 'polygon' && POLY_SHAPES.includes(sub)) { o.shape = sub; Object.assign(o, PM[sub] || {}); }
-    if (sub === 'carrow') Object.assign(o, { bend: PM.carrow.bend / 100 });
     if (['brace', 'mark', 'scale', 'fx', 'spot', 'cloud', 'wave', 'grid', 'pbar'].includes(type)) Object.assign(o, PM[type]);
     if (type === 'brace' || type === 'wave' || type === 'grid' || type === 'mark') { o.strokeOn = true; o.fillOn = false; if (o.sw < 3) o.sw = 4; }
     if (type === 'mark') { o.stroke = o.kind === 'cross' ? '#e03a3a' : '#1fa84a'; o.sw = 12; }
@@ -367,9 +366,9 @@
       } }));
     } else if (o.type === 'arrow') wrap.appendChild(ui().select({
       label: t('arrow_head'), value: o.head, onChange: (v) => { draw.head = v; changeAll((q) => { q.head = v; }); },
-      options: [{ v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }],
+      options: [{ v: 'none', l: t('ah_none') }, { v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }],
     }).el);
-    if (o.type === 'arrow' && !o.dim && o.head !== 'block') {
+    if (o.type === 'arrow' && !o.dim && o.head !== 'block' && o.head !== 'none') {
       const filled = o.head === 'single' || o.head === 'double';
       wrap.appendChild(ui().slider({ label: t('ah_len'), min: 30, max: 600, value: Math.round((o.hsc || 1) * 100), unit: '%', onInput: (v) => OE.mutate((q) => { q.hsc = v / 100; }), onChange: () => OE.commit('edit') }).el);
       wrap.appendChild(ui().slider({ label: t('ah_wid'), min: 10, max: 150, value: Math.round((o.hwr || (filled ? 0.45 : 0.5)) * 100), unit: '%', onInput: (v) => OE.mutate((q) => { q.hwr = v / 100; }), onChange: () => OE.commit('edit') }).el);
@@ -439,7 +438,7 @@
         if (['spiral', 'polar', 'cog', 'qr'].includes(s)) opts.appendChild(paramOptions(s, (k) => MEMO[s]()[k], (k, v) => { MEMO[s]()[k] = v; }, () => {}));
         if (s === 'lens') opts.appendChild(paramOptions('lens', (k) => (k === 'mag' ? draw.lensMag : draw.lensAw), (k, v) => { if (k === 'mag') draw.lensMag = v; else draw.lensAw = v; }, () => {}));
         if (s === 'dim') opts.appendChild(dimOptions((k) => draw.dim[k], () => {}, () => {}, true));
-        if (s === 'arrow') opts.appendChild(ui().select({ label: t('arrow_head'), value: draw.head, onChange: (v) => { draw.head = v; }, options: [{ v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }] }).el);
+        if (s === 'line') opts.appendChild(ui().select({ label: t('arrow_head'), value: draw.head, onChange: (v) => { draw.head = v; }, options: [{ v: 'none', l: t('ah_none') }, { v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }] }).el);
         if (s === 'arc') {
           opts.appendChild(ui().select({ label: t('arc_mode'), value: draw.arcMode, onChange: (v) => { draw.arcMode = v; }, options: [{ v: 'open', l: t('arc_open') }, { v: 'chord', l: t('arc_chord') }, { v: 'pie', l: t('arc_pie') }] }).el);
           opts.appendChild(ui().slider({ label: t('arc_start'), min: 0, max: 360, value: draw.a1, unit: '°', onInput: (v) => { draw.a1 = v; } }).el);
@@ -459,22 +458,14 @@
         if (s === 'pen') { opts.appendChild(ui().check({ label: t('pen_fill'), value: draw.penFill, onChange: (v) => { draw.penFill = v; } }).el); opts.appendChild(h('div', { class: 'hint' }, t('pen_hint'))); }
         if (s === 'select') opts.appendChild(h('div', { class: 'hint' }, t('select_obj_hint')));
       }
-      // two connected tabs: properties (options, look, size) and arrange (turn, flip, order, align, merge ...)
-      const propsPane = h('div', { class: 'ptabpane' }), arrPane = h('div', { class: 'ptabpane' }), patPane = h('div', { class: 'ptabpane' });
+      // connected tabs: properties (options, look, size), arrange, pattern
+      const propsPane = h('div');
       if (opts.childNodes.length) propsPane.appendChild(ui().section(t('options'), opts));
       const capKind = one ? (one.type === 'arrow' && one.dim ? 'dim' : one.type) : (draw.sub === 'dim' ? 'dim' : typeOf(draw.sub));
       const caps = OE.styleCaps(capKind, one ? one.mode : PM.fx.mode);
       if (draw.sub !== 'emoji' && one?.type !== 'emoji') propsPane.appendChild(OE.stylePanel({ caps, noFill: one ? (LINEISH.includes(one.type) && one.type !== 'pen') : LINEISH.includes(typeOf(draw.sub)), noDash: false }));
       propsPane.appendChild(OE.transformPanel());
-      const arr = OE.arrangePanel({ merge: true, part: 'arrange' });
-      arrPane.appendChild(arr.childNodes.length ? arr : h('div', { class: 'hint pad' }, t('select_obj_hint')));
-      const pat = OE.arrangePanel({ merge: true, part: 'pattern' });
-      patPane.appendChild(pat.childNodes.length ? pat : h('div', { class: 'hint pad' }, t('select_obj_hint')));
-      const tabNow = draw.tab === 'arrange' || draw.tab === 'pattern' ? draw.tab : 'props';
-      const tabBtn = (id, key) => h('button', { type: 'button', class: 'ptab' + (tabNow === id ? ' on' : ''), onclick: () => { draw.tab = id; T.renderPanel(); } }, t(key));
-      propsPane.hidden = tabNow !== 'props'; arrPane.hidden = tabNow !== 'arrange'; patPane.hidden = tabNow !== 'pattern';
-      body.appendChild(h('div', { class: 'ptabs' }, tabBtn('props', 'tab_props'), tabBtn('arrange', 'tab_arrange'), tabBtn('pattern', 'tab_pattern')));
-      body.appendChild(propsPane); body.appendChild(arrPane); body.appendChild(patPane);
+      tabbedPanel(body, propsPane);
     },
     refresh() { T.renderPanel(); },
     pointerDown(pt, e) {
@@ -568,6 +559,21 @@
     return ui().section(t('table'), wrap);
   }
 
+  // properties / arrange / pattern tabs, shared by the shape, text and image panels (props = the tool's own controls)
+  function tabbedPanel(body, props) {
+    const propsPane = h('div', { class: 'ptabpane' }), arrPane = h('div', { class: 'ptabpane' }), patPane = h('div', { class: 'ptabpane' });
+    propsPane.appendChild(props);
+    const arr = OE.arrangePanel({ merge: true, part: 'arrange' });
+    arrPane.appendChild(arr.childNodes.length ? arr : h('div', { class: 'hint pad' }, t('select_obj_hint')));
+    const pat = OE.arrangePanel({ merge: true, part: 'pattern' });
+    patPane.appendChild(pat.childNodes.length ? pat : h('div', { class: 'hint pad' }, t('select_obj_hint')));
+    const tabNow = draw.tab === 'arrange' || draw.tab === 'pattern' ? draw.tab : 'props';
+    const tabBtn = (id, key) => h('button', { type: 'button', class: 'ptab' + (tabNow === id ? ' on' : ''), onclick: () => { draw.tab = id; T.renderPanel(); } }, t(key));
+    propsPane.hidden = tabNow !== 'props'; arrPane.hidden = tabNow !== 'arrange'; patPane.hidden = tabNow !== 'pattern';
+    body.appendChild(h('div', { class: 'ptabs' }, tabBtn('props', 'tab_props'), tabBtn('arrange', 'tab_arrange'), tabBtn('pattern', 'tab_pattern')));
+    body.appendChild(propsPane); body.appendChild(arrPane); body.appendChild(patPane);
+  }
+
   // Text Box: rectangle / rounded / oval around the text, with up to two pointer arms
   function boxSection(txt) {
     const shape = ui().select({
@@ -581,6 +587,9 @@
       },
     });
     const kids = [shape.el];
+    if (txt) kids.push(ui().colorRow({ label: t('background'), checked: !!txt.bgOn, value: txt.bg,
+      onToggle: (v) => { OE.mutate((q) => { q.bgOn = v; }); OE.commit('background'); },
+      onInput: (v) => OE.mutate((q) => { q.bg = v; }), onChange: () => OE.commit('background') }).el);
     if (txt && txt.box !== 'none') {
       if (txt.box === 'round') kids.push(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: txt.boxR, onInput: (v) => OE.mutate((q) => { q.boxR = v; }), onChange: () => OE.commit('radius') }).el);
       kids.push(ui().colorRow({ label: t('box_border'), checked: !!txt.bline, value: txt.bcol,
@@ -592,7 +601,8 @@
     return ui().section(t('text_box'), ...kids);
   }
 
-  function textPanel(body) {
+  function textPanel(body0) {
+    const body = h('div');
     const one = OE.single();
     const tbl = one && one.type === 'table' ? one : null;
     const txt = one && one.type === 'text' ? one : null;
@@ -623,10 +633,7 @@
         h('div', { class: 'btnrow' }, tog('bold', 'bold', t('bold')), tog('italic', 'italic', t('italic')), tog('underline', 'underline', t('underline'))),
         al.el, h('div', { class: 'ptitle sub' }, t('direction')), dir.el,
         ui().slider({ label: t('line_height'), min: 80, max: 300, value: Math.round(txt.lh * 100), unit: '%', onInput: (v) => OE.mutate((q) => { q.lh = v / 100; }), onChange: () => OE.commit('line height') }).el,
-        ui().slider({ label: t('padding'), min: 0, max: 80, value: txt.pad, onInput: (v) => OE.mutate((q) => { q.pad = v; }), onChange: () => OE.commit('padding') }).el,
-        ui().colorRow({ label: t('background'), checked: !!txt.bgOn, value: txt.bg,
-          onToggle: (v) => { OE.mutate((q) => { q.bgOn = v; }); OE.commit('background'); },
-          onInput: (v) => OE.mutate((q) => { q.bg = v; }), onChange: () => OE.commit('background') }).el));
+        ui().slider({ label: t('padding'), min: 0, max: 80, value: txt.pad, onInput: (v) => OE.mutate((q) => { q.pad = v; }), onChange: () => OE.commit('padding') }).el));
     } else if (tbl) {
       body.appendChild(tableEditor(tbl));
       const fonts = ui().select({ label: t('font'), value: tbl.font, options: O.FONTS.map((f) => ({ v: f, l: f })), onChange: (v) => { OE.mutate((q) => { q.font = v; }); OE.commit('font'); } });
@@ -650,7 +657,7 @@
     }
     if (txt) body.appendChild(OE.stylePanel({ noDash: true }));
     body.appendChild(OE.transformPanel());
-    body.appendChild(OE.arrangePanel());
+    tabbedPanel(body0, body);
   }
 
   T.register({
@@ -709,7 +716,8 @@
 
   T.register({
     id: 'image', icon: 'image', title: 'tool_image', cursor: 'default',
-    panel(body) {
+    panel(body0) {
+      const body = h('div');
       body.appendChild(ui().section(t('insert_image'),
         h('div', { class: 'btnrow' },
           ui().btn({ icon: 'upload', label: t('from_file'), cls: 'primary compact', onClick: pickAndInsert }),
@@ -719,14 +727,15 @@
       if (one && one.type === 'image') {
         body.appendChild(ui().section(t('picture'),
           ui().slider({ label: t('corner_radius'), min: 0, max: 400, value: one.radius, onInput: (v) => OE.mutate((q) => { q.radius = v; }), onChange: () => OE.commit('radius') }).el));
-        body.appendChild(OE.stylePanel({ noFill: true, noDash: false }));
+        body.appendChild(OE.framePanel(one));
+        if (!one.frame) body.appendChild(OE.stylePanel({ noFill: true, noDash: false }));
       }
       body.appendChild(OE.transformPanel());
-      body.appendChild(OE.arrangePanel());
+      tabbedPanel(body0, body);
     },
     refresh() { T.renderPanel(); },
     dblClick(pt, e) { OE.dblClick(pt, e); },
-    pointerDown(pt, e) { return OE.pointerDown(pt, e); },
+    pointerDown(pt, e) { if (OE.framePickAt(pt)) return true; return OE.pointerDown(pt, e); },
     pointerMove(pt, e) { OE.pointerMove(pt, e); },
     pointerUp(pt, e) { OE.pointerUp(pt, e); },
     hover(pt, e) { PV.viewer.canvas.style.cursor = OE.hover(pt, e) || 'default'; },
@@ -808,6 +817,14 @@
     const track = h('div', { class: 'gtrack' });
     const wrap = h('div', { class: 'gwrap' }, h('div', { class: 'gmids' }), track, h('div', { class: 'gstopsrow' }));
     const mids = wrap.firstChild, stopsRow = wrap.lastChild;
+    wrap.tabIndex = -1; wrap.style.outline = 'none';
+    // Delete removes the selected colour (two always remain)
+    wrap.addEventListener('keydown', (e) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      e.stopPropagation(); e.preventDefault();
+      if (gstops().length <= 2) { PV.ui.toast(t('grad_min_stops')); return; }
+      const c = cur(); s.gstops = gstops().filter((q) => q !== c); sel = 0; push(true); draw(); showDetail();
+    });
     track.appendChild(bar);
     const detail = h('div', { class: 'gdetail' });
     const sorted = () => gstops().sort((a, b) => a.p - b.p);
@@ -835,10 +852,20 @@
       st.forEach((x, i) => {
         const b = h('div', { class: 'gstop' + (i === sel ? ' on' : ''), style: { left: x.p * 100 + '%' } }, h('i', { style: { background: x.c } }));
         b.addEventListener('pointerdown', (e) => {
-          e.preventDefault(); e.stopPropagation(); sel = i; b.setPointerCapture(e.pointerId);
+          e.preventDefault(); e.stopPropagation(); sel = i; wrap.focus(); b.setPointerCapture(e.pointerId);
           const r = track.getBoundingClientRect();
-          const mv = (ev) => { const cur = sorted()[sel]; cur.p = U.clamp((ev.clientX - r.left) / r.width, 0, 1); bar.style.background = css(); b.style.left = cur.p * 100 + '%'; push(false); showDetail(); };
-          const up = () => { b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); sel = sorted().indexOf(cur0); push(true); draw(); showDetail(); };
+          let away = false;
+          const mv = (ev) => {
+            const cur = sorted()[sel]; cur.p = U.clamp((ev.clientX - r.left) / r.width, 0, 1); bar.style.background = css(); b.style.left = cur.p * 100 + '%';
+            // dragged far above / below the bar: it will be removed when released (if more than two colours remain)
+            away = gstops().length > 2 && Math.abs(ev.clientY - (r.top + r.height / 2)) > 36; b.style.opacity = away ? '0.35' : '';
+            push(false); showDetail();
+          };
+          const up = () => {
+            b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up);
+            if (away) { s.gstops = gstops().filter((q) => q !== cur0); sel = 0; push(true); draw(); showDetail(); return; }
+            sel = sorted().indexOf(cur0); push(true); draw(); showDetail();
+          };
           const cur0 = x;
           b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up);
           draw2(); showDetail();
@@ -863,6 +890,7 @@
     const draw2 = () => stopsRow.querySelectorAll('.gstop').forEach((el, i) => el.classList.toggle('on', i === sel));
     // click on the bar: new stop with the colour found there
     track.addEventListener('pointerdown', (e) => {
+      wrap.focus();
       const r = track.getBoundingClientRect();
       const p = U.clamp((e.clientX - r.left) / r.width, 0, 1);
       const st = sorted();

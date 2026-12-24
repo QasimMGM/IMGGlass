@@ -420,6 +420,7 @@
     if (C) ctx.quadraticCurveTo(C[0], C[1], b[0], b[1]); else ctx.lineTo(b[0], b[1]);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (o.head === 'none') return;
     if (filled) { tri(p1, d1); if (o.head === 'double') tri(p0, d0); } else { open(p1, d1); if (o.head === 'openboth') open(p0, d0); }
   }
 
@@ -969,6 +970,42 @@
     }
   }
 
+  // ---- picture inside a frame: the picture takes the frame shape's place and transform, is fitted into it and cut to its outline ----
+  const frameOf = (o) => { const d = PV.state && PV.state.cur; return o.frame && d ? d.objects.find((q) => q.id === o.frame && q !== o) : null; };
+  O.frameOf = frameOf;
+  function drawFramed(ctx, o) {
+    const F = frameOf(o);
+    if (!F) return false;
+    // follow the frame (so moving / turning the frame carries the picture with it)
+    ['x', 'y', 'w', 'h', 'tx', 'ty', 'rot', 'skx', 'sky', 'flx', 'fly', 'pivot'].forEach((p) => { o[p] = F[p]; });
+    if (!(F.w > 1) || !(F.h > 1)) return true;
+    const sc = Math.min(1, 4096 / Math.max(F.w, F.h));
+    const cw = Math.max(1, Math.ceil(F.w * sc)), ch = Math.max(1, Math.ceil(F.h * sc));
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const c = cv.getContext('2d');
+    c.scale(cw / F.w, ch / F.h);
+    c.translate(-F.x, -F.y);
+    const iw = o.img.width, ih = o.img.height, z = Math.max(0.1, (o.fz || 100) / 100), fit = o.fit || 'cover';
+    const ox = ((o.fox || 0) / 100) * F.w, oy = ((o.foy || 0) / 100) * F.h;
+    const cx = F.x + F.w / 2 + ox, cy = F.y + F.h / 2 + oy;
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    if (fit === 'stretch') c.drawImage(o.img, cx - (F.w * z) / 2, cy - (F.h * z) / 2, F.w * z, F.h * z);
+    else if (fit === 'tile') {
+      const tw = iw * z, th = ih * z, x0 = cx - tw / 2, y0 = cy - th / 2;
+      const i0 = Math.floor((F.x - x0) / tw), i1 = Math.ceil((F.x + F.w - x0) / tw), j0 = Math.floor((F.y - y0) / th), j1 = Math.ceil((F.y + F.h - y0) / th);
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) <= 2500) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) c.drawImage(o.img, x0 + i * tw, y0 + j * th, tw, th);
+    } else {
+      const s = (fit === 'orig' ? 1 : fit === 'contain' ? Math.min(F.w / iw, F.h / ih) : Math.max(F.w / iw, F.h / ih)) * z;
+      c.drawImage(o.img, cx - (iw * s) / 2, cy - (ih * s) / 2, iw * s, ih * s);
+    }
+    // keep only what lies inside the frame's outline (drawn flat, in its own un-turned space)
+    c.globalCompositeOperation = 'destination-in';
+    const F2 = Object.assign({}, F, { fill: '#000000', fillOn: true, strokeOn: false, gradient: false, shadow: false, opacity: 1, blur: 0, pat: null, rot: 0, skx: 0, sky: 0, flx: false, fly: false, tx: 0, ty: 0, pivot: null });
+    O.renderOne(c, F2, 1);
+    ctx.drawImage(cv, F.x, F.y, F.w, F.h);
+    return true;
+  }
+
   O.renderOne = function (ctx, o, k = 1) {
     ctx.save();
     ctx.transform(...O.matrix(o));
@@ -1084,6 +1121,7 @@
       }
       case 'mouse': drawMouse(ctx, o); break;
       case 'image':
+        if (o.img && drawFramed(ctx, o)) break;
         if (o.img) {
           if (o.radius > 0) { ctx.save(); ctx.beginPath(); ctx.roundRect(o.x, o.y, o.w, o.h, o.radius); ctx.clip(); }
           ctx.drawImage(o.img, o.x, o.y, o.w, o.h);
@@ -1180,7 +1218,7 @@
       const nc = Math.max(1, Math.min(100, Math.round(P.cols))), nr = Math.max(1, Math.min(100, Math.round(P.rows)));
       for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) {
         if (i === 0 && j === 0) continue;
-        add(i + ',' + j, i * sx, j * sy, 0, j * nc + i + 1, par(i, j), false);
+        add(i + ',' + j, (i + (j % 2 ? (P.off || 0) / 100 : 0)) * sx, j * sy, 0, j * nc + i + 1, par(i, j), false);
       }
     } else if (P.mode === 'grid' || P.mode === 'diag') {
       const sx = Math.max(4, bb.w + P.gx), sy = Math.max(4, bb.h + P.gy);

@@ -36,8 +36,15 @@
     h('button', { class: 'btn ' + cls, type: 'button', id, title: title || label || '', onclick: onClick, disabled },
       icon ? UI.icon(icon, 18) : null, label ? h('span', null, label) : null);
 
-  UI.field = (label, control, cls = '') =>
-    h('label', { class: 'field ' + cls }, h('span', { class: 'flabel' }, label), control);
+  // a row: the name and the control. Only the name and the control react to a click (not the empty space between them)
+  let fieldN = 0;
+  UI.field = (label, control, cls = '') => {
+    const real = control && /^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName);
+    let lab;
+    if (real) { if (!control.id) control.id = 'fld' + (++fieldN); lab = h('label', { class: 'flabel', for: control.id }, label); }
+    else lab = h('span', { class: 'flabel' }, label);
+    return h('div', { class: 'field ' + cls }, lab, control);
+  };
 
   UI.section = (title, ...kids) =>
     h('div', { class: 'psec' }, title ? h('div', { class: 'ptitle' }, title) : null, ...kids);
