@@ -1460,7 +1460,8 @@
   O.penToggle = (o, i) => {
     const a = o.anchors[i];
     if (!a) return;
-    if (isSmooth(a)) { a.i = [0, 0]; a.o = [0, 0]; return; }
+    if (isSmooth(a)) { a.i = [0, 0]; a.o = [0, 0]; a.zi = true; a.zo = true; return; }
+    delete a.zi; delete a.zo;
     const n = o.anchors.length, prev = o.anchors[i - 1] || (o.closed ? o.anchors[n - 1] : null), next = o.anchors[i + 1] || (o.closed ? o.anchors[0] : null);
     const p = prev || a, q = next || a;
     let dx = q.x - p.x, dy = q.y - p.y; const l = Math.hypot(dx, dy) || 1;

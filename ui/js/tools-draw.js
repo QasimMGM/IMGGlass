@@ -431,8 +431,9 @@
     panel(body) {
       // tools are grouped (open lines / closed shapes / measuring / effects / symbols); 'select' stays a single button
       const gOf = (id) => { if (FAMILY.includes(id)) return 'closed'; const g = GROUPS.find((x) => x[2].includes(id)); return g ? g[0] : null; };
-      let curG = draw.sub === 'select' ? (draw.grp || 'open') : (gOf(draw.sub) || draw.grp || 'open');
-      draw.grp = curG;
+      // the group the user looked at stays; it only follows the tool when the tool was changed from outside (a shortcut)
+      if (draw._seen !== draw.sub) { draw._seen = draw.sub; if (draw.sub !== 'select' && gOf(draw.sub)) draw.grp = gOf(draw.sub); }
+      const curG = draw.grp || 'open';
       const pick = (id) => { if (pen.obj) penFinish(false); draw.sub = id; draw.tab = 'props'; T.renderPanel(); };
       const iconOf = (id) => (SUBS.find((x) => x[0] === id) || [])[1];
       const gbar = h('div', { class: 'grpbar' },
@@ -489,17 +490,19 @@
         if (s === 'select') opts.appendChild(h('div', { class: 'hint' }, t('select_obj_hint')));
       }
       // two connected tabs: properties (options, look, size) and arrange (turn, flip, order, align, merge ...)
-      const propsPane = h('div', { class: 'ptabpane' }), arrPane = h('div', { class: 'ptabpane' });
+      const propsPane = h('div', { class: 'ptabpane' }), arrPane = h('div', { class: 'ptabpane' }), patPane = h('div', { class: 'ptabpane' });
       if (opts.childNodes.length) propsPane.appendChild(ui().section(t('options'), opts));
       if (draw.sub !== 'emoji' && one?.type !== 'emoji') propsPane.appendChild(OE.stylePanel({ noFill: one ? (LINEISH.includes(one.type) && one.type !== 'pen') : LINEISH.includes(typeOf(draw.sub)), noDash: false }));
       propsPane.appendChild(OE.transformPanel());
-      const arr = OE.arrangePanel({ merge: true });
+      const arr = OE.arrangePanel({ merge: true, part: 'arrange' });
       arrPane.appendChild(arr.childNodes.length ? arr : h('div', { class: 'hint pad' }, t('select_obj_hint')));
-      const tabNow = draw.tab === 'arrange' ? 'arrange' : 'props';
+      const pat = OE.arrangePanel({ merge: true, part: 'pattern' });
+      patPane.appendChild(pat.childNodes.length ? pat : h('div', { class: 'hint pad' }, t('select_obj_hint')));
+      const tabNow = draw.tab === 'arrange' || draw.tab === 'pattern' ? draw.tab : 'props';
       const tabBtn = (id, key) => h('button', { type: 'button', class: 'ptab' + (tabNow === id ? ' on' : ''), onclick: () => { draw.tab = id; T.renderPanel(); } }, t(key));
-      propsPane.hidden = tabNow !== 'props'; arrPane.hidden = tabNow !== 'arrange';
-      body.appendChild(h('div', { class: 'ptabs' }, tabBtn('props', 'tab_props'), tabBtn('arrange', 'tab_arrange')));
-      body.appendChild(propsPane); body.appendChild(arrPane);
+      propsPane.hidden = tabNow !== 'props'; arrPane.hidden = tabNow !== 'arrange'; patPane.hidden = tabNow !== 'pattern';
+      body.appendChild(h('div', { class: 'ptabs' }, tabBtn('props', 'tab_props'), tabBtn('arrange', 'tab_arrange'), tabBtn('pattern', 'tab_pattern')));
+      body.appendChild(propsPane); body.appendChild(arrPane); body.appendChild(patPane);
     },
     refresh() { T.renderPanel(); },
     pointerDown(pt, e) {

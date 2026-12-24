@@ -1088,4 +1088,8 @@ PV.i18n.add({
   "rr_corners": ["أركان", "Corners"],
   "tab_props": ["خصائص", "Properties"],
   "tab_arrange": ["ترتيب", "Arrange"],
+  "tab_pattern": ["نمط وتكرار", "Pattern & repeat"],
+  "turn_flip": ["تدوير", "Turn"],
+  "layers": ["طبقات", "Layers"],
+  "merge_short": ["دمج", "Merge"],
 });

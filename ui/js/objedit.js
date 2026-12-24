@@ -300,6 +300,7 @@
         const si = OE.penSel.i, n = o.anchors.length;
         [['i', sa.i], ['o', sa.o]].forEach(([k, v]) => {
           const zero = Math.hypot(v[0], v[1]) < 0.01;
+          if (zero && !sa['z' + k]) return; // a point that never had a handle on this side shows no ring
           let dx = v[0], dy = v[1];
           if (zero) { // a removed handle waits as a small ring beside the point, drag it to bring it back
             const nb = k === 'o' ? o.anchors[si + 1] || (o.closed ? o.anchors[0] : null) : o.anchors[si - 1] || (o.closed ? o.anchors[n - 1] : null);
@@ -427,7 +428,7 @@
     const d = doc(), one = OE.single();
     if (!d || !one || one.type !== 'pen') return false;
     const hh = hitHandle(one, pt, d.zoom);
-    if (hh && (hh.p.pen === 'i' || hh.p.pen === 'o')) { one.anchors[hh.p.pi][hh.p.pen] = [0, 0]; OE.penSel = { id: one.id, i: hh.p.pi, set: [hh.p.pi] }; }
+    if (hh && (hh.p.pen === 'i' || hh.p.pen === 'o')) { one.anchors[hh.p.pi][hh.p.pen] = [0, 0]; one.anchors[hh.p.pi]['z' + hh.p.pen] = true; OE.penSel = { id: one.id, i: hh.p.pi, set: [hh.p.pi] }; }
     else if (hh && hh.p.pen === 'a') {
       const set = OE.penSel && OE.penSel.id === one.id && OE.penSel.set.includes(hh.p.pi) ? OE.penSel.set : [hh.p.pi];
       set.forEach((ix) => O.penToggle(one, ix)); OE.penSel = { id: one.id, i: hh.p.pi, set: set.slice() };
@@ -1007,8 +1008,7 @@
     const ok = sel.length >= 2;
     const mb = (op, icon) => ui().btn({ icon, title: t('merge_' + op) + ' — ' + t('merge_' + op + '_tip'), cls: 'icononly' + (ok ? '' : ' disabled'), onClick: () => ok && PV.merge(op) });
     return h('div', null,
-      h('div', { class: 'ptitle sub' }, t('merge_shapes')),
-      h('div', { class: 'btnrow' }, mb('union', 'mergeunion'), mb('intersect', 'mergeintersect'), mb('exclude', 'mergeexclude'), mb('fragment', 'mergefragment'), mb('subtract', 'mergesubtract')),
+      h('div', { class: 'field btnfield' }, h('span', { class: 'flabel', title: t('merge_shapes') }, t('merge_short')), h('div', { class: 'btnrow tight' }, mb('union', 'mergeunion'), mb('intersect', 'mergeintersect'), mb('exclude', 'mergeexclude'), mb('fragment', 'mergefragment'), mb('subtract', 'mergesubtract'))),
       ok ? null : h('div', { class: 'hint' }, t('merge_need_two')));
   };
 
@@ -1063,7 +1063,7 @@
       if (circ) box.appendChild(h('div', { class: 'hint' }, t('repeat_hint')));
     };
     build();
-    return ui().fold('repeat', t('repeat'), false, box);
+    return box;
   };
 
   // ---------- pattern: copies of the selected object spread over the picture ----------
@@ -1237,17 +1237,20 @@
       });
     });
     const ib = (icon, title, fn) => ui().btn({ icon, title, onClick: fn, cls: 'icononly' });
-    return ui().section(t('arrange'),
-      h('div', { class: 'btnrow' }, ib('rotl', t('rotate_left'), () => turn('rl')), ib('rotr', t('rotate_right'), () => turn('rr')), ib('fliph', t('flip_h'), () => turn('fh')), ib('flipv', t('flip_v'), () => turn('fv'))),
-      h('div', { class: 'btnrow' }, ib('front', t('bring_front'), front), ib('moveup', t('bring_forward'), fwd), ib('movedown', t('send_backward'), bwd), ib('back2', t('send_back'), back)),
-      ui().fold('align', t('align') + ' / ' + t('distribute'), false,
-      h('div', { class: 'btnrow' }, ib('alignL', t('align_left'), () => align('l')), ib('alignCx', t('align_center'), () => align('c')), ib('alignR', t('align_right'), () => align('r')),
+    // one line per group: a short name, then its buttons
+    const line = (label, ...btns) => h('div', { class: 'field btnfield' }, h('span', { class: 'flabel' }, label), h('div', { class: 'btnrow tight' }, ...btns));
+    const patternPart = () => ui().section(null, sel.length === 1 ? patternBlock() : null, repeatBlock());
+    if (opts.part === 'pattern') return patternPart();
+    const rows = [
+      line(t('turn_flip'), ib('rotl', t('rotate_left'), () => turn('rl')), ib('rotr', t('rotate_right'), () => turn('rr')), ib('fliph', t('flip_h'), () => turn('fh')), ib('flipv', t('flip_v'), () => turn('fv'))),
+      line(t('layers'), ib('front', t('bring_front'), front), ib('moveup', t('bring_forward'), fwd), ib('movedown', t('send_backward'), bwd), ib('back2', t('send_back'), back)),
+      line(t('align'), ib('alignL', t('align_left'), () => align('l')), ib('alignCx', t('align_center'), () => align('c')), ib('alignR', t('align_right'), () => align('r')),
         ib('alignT', t('align_top'), () => align('t')), ib('alignM', t('align_middle'), () => align('m')), ib('alignB', t('align_bottom'), () => align('b'))),
-      h('div', { class: 'ptitle sub2' }, t('distribute')),
-      h('div', { class: 'btnrow' }, ib('distH', t('distribute_h'), () => distribute(true)), ib('distV', t('distribute_v'), () => distribute(false)))),
+      line(t('distribute'), ib('distH', t('distribute_h'), () => distribute(true)), ib('distV', t('distribute_v'), () => distribute(false))),
       opts.merge || sel.length > 1 ? mergeBlock(sel) : null,
-      sel.length === 1 ? ui().fold('pattern', t('pattern'), false, patternBlock()) : null,
-      repeatBlock());
+    ];
+    if (opts.part === 'arrange') return ui().section(null, ...rows);
+    return ui().section(t('arrange'), ...rows, patternPart());
   };
 
   PV.oe = OE;
