@@ -1072,4 +1072,6 @@ PV.i18n.add({
   "plus_thh": ["سماكة الذراع الأفقي", "Horizontal arm thickness"],
   "rr_outer": ["استدارة الرؤوس الخارجية", "Outer point rounding"],
   "rr_inner": ["استدارة الزوايا الداخلية", "Inner corner rounding"],
+  "cg_tipr": ["تقويس رأس السن", "Tooth tip rounding"],
+  "cg_gapr": ["تقويس قاع الشق", "Gap corner rounding"],
 });

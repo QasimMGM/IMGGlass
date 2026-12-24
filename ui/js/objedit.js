@@ -69,7 +69,7 @@
     const norm = (lx, ly) => [(lx - cx) / rx, (ly - cy) / ry];
     const add = (id, pos, drag, text, world, fam) => out.push({ id, pos, drag, text, world, fam });
     // count handle (green diamond below / beside the shape): drag sideways, one step per ~20 px
-    const addCnt = (id, pos, key, min, max) => out.push({ id, pos, drag: null, text: (q) => String(Math.round(q[key])), cnt: { key, min, max } });
+    const addCnt = (id, pos, key, min, max, px = 20, unit = '', axis = 'x') => out.push({ id, pos, drag: null, text: (q) => Math.round(q[key]) + unit, cnt: { key, min, max, px, axis } });
     const by = o.y + o.h + 22 / z;
     const t = o.type;
     if (t === 'rect') {
@@ -82,6 +82,10 @@
         if (inSelH(q, 'rad' + i)) { const b = q.rr ? q.rr.slice() : [q.radius || 0, q.radius || 0, q.radius || 0, q.radius || 0]; b[i] = r; q.rr = b; }
         else { q.radius = r; delete q.rr; }
       }, (q) => Math.round(q.rr ? q.rr[i] : (q.radius || 0)) + ' px', false, 'rad'));
+      out.slice(-4).forEach((g, i) => {
+        g.val = (q) => (q.rr ? q.rr[i] : q.radius || 0);
+        g.setv = (q, v) => { const b = q.rr ? q.rr.slice() : new Array(4).fill(q.radius || 0); b[i] = clampN(v, 0, Math.min(q.w, q.h) / 2); q.rr = b; };
+      });
     }
     if (t === 'polygon') {
       if (o.star) {
@@ -131,6 +135,12 @@
       const N = Math.max(3, Math.round(o.teeth || 12)), holeF = clampN((o.holeP == null ? 30 : o.holeP) / 100, 0, 0.95), rootF = clampN((o.rootP == null ? 78 : o.rootP) / 100, 0.05, 0.98);
       add('hole', edge(-90, Math.max(holeF, 0.14)), (q, lx, ly) => { const [nx, ny] = norm(lx, ly); q.holeP = Math.round(clampN(Math.hypot(nx, ny) * 100, 0, Math.min(90, (q.rootP == null ? 78 : q.rootP) - 4))); }, (q) => Math.round(q.holeP) + '%');
       add('root', edge(-90 + 180 / N, rootF), (q, lx, ly) => { const [nx, ny] = norm(lx, ly); q.rootP = Math.round(clampN(Math.hypot(nx, ny) * 100, (q.holeP == null ? 30 : q.holeP) + 4, 98)); }, (q) => Math.round(q.rootP) + '%');
+      const trv = Math.max(0, o.tr || 0), grv = Math.max(0, o.gr || 0), offc = 16 / z;
+      add('tipr', [cx, o.y + offc + trv], (q, lx, ly) => { q.tr = Math.round(clampN(ly - q.y - offc, 0, 200)); }, (q) => Math.round(q.tr || 0) + ' px');
+      add('gapr', edge(-90 + 180 / N, rootF + (offc + grv) / rx), (q, lx, ly) => {
+        const [nx, ny] = norm(lx, ly), rxq = Math.abs(q.w / 2) || 1, rootQ = clampN((q.rootP == null ? 78 : q.rootP) / 100, 0.05, 0.98);
+        q.gr = Math.round(clampN((Math.hypot(nx, ny) - rootQ) * rxq - offc, 0, 200));
+      }, (q) => Math.round(q.gr || 0) + ' px');
     }
     if (t === 'arrow' && !o.dim && o.pts.length === 2 && o.head !== 'block') {
       const p0 = [o.x + o.pts[0][0], o.y + o.pts[0][1]], p1 = [o.x + o.pts[1][0], o.y + o.pts[1][1]];
@@ -170,7 +180,11 @@
       else if (n === 4 && o.shape) for (let i = 0; i < 4; i++) mk('rad' + i, i, (q, r) => {
         if (inSelH(q, 'rad' + i)) { const b = q.rr ? q.rr.slice() : new Array(4).fill(q.crn || 0); b[i] = r; q.rr = b; } else { q.crn = r; delete q.rr; }
       }, 'rad');
-      else mk('rro', 0, (q, r) => { q.crn = r; });
+      if (n === 4 && o.shape) out.slice(-4).forEach((g, i) => {
+        g.val = (q) => (q.rr ? q.rr[i] : q.crn || 0);
+        g.setv = (q, v) => { const b = q.rr ? q.rr.slice() : new Array(4).fill(q.crn || 0); b[i] = clampN(v, 0, 300); q.rr = b; };
+      });
+      if (!o.star && !(n === 4 && o.shape)) mk('rro', 0, (q, r) => { q.crn = r; });
     }
     // count handles
     if (t === 'polygon' && !o.shape) addCnt('cnt', [cx, by], 'sides', 3, 40);
@@ -179,8 +193,9 @@
     if (t === 'wave') addCnt('cnt', [cx, by], 'per', 1, 30);
     if (t === 'spiral') addCnt('cnt', [cx, by], 'turns', 1, 30);
     if (t === 'cog') addCnt('cnt', [cx, by], 'teeth', 3, 80);
+    if (t === 'scale') addCnt('cnt', [cx, by], 'segs', 1, 20);
     if (t === 'polar') { addCnt('cntr', [cx - 14 / z, by], 'rings', 1, 40); addCnt('cnts', [cx + 14 / z, by], 'spokes', 0, 72); }
-    if (t === 'grid') { addCnt('cntc', [cx, by], 'cols', 1, 40); addCnt('cntr', [o.x + o.w + 22 / z, cy], 'rows', 1, 40); }
+    if (t === 'grid') { addCnt('cntc', [cx, by], 'cols', 1, 40); addCnt('cntr', [o.x + o.w + 22 / z, cy], 'rows', 1, 40, 20, '', 'y'); }
     if (t === 'table') {
       const E = O.colEdges(o);
       for (let c = 1; c < o.cols; c++) {
@@ -219,8 +234,8 @@
     }
     if (t === 'polygon' && o.shape === 'plus') {
       const tvv = clampN((o.thv == null ? (o.th == null ? 34 : o.th) : o.thv) / 100, 0.1, 0.9), thh2 = clampN((o.thh == null ? (o.th == null ? 34 : o.th) : o.thh) / 100, 0.1, 0.9);
-      add('thv', [cx + (o.w * tvv) / 2, o.y], (q, lx) => { q.thv = Math.round(clampN((2 * (lx - (q.x + q.w / 2)) / q.w) * 100, 10, 90)); }, (q) => Math.round(q.thv == null ? (q.th == null ? 34 : q.th) : q.thv) + '%');
-      add('thh', [o.x + o.w, cy + (o.h * thh2) / 2], (q, lx, ly) => { q.thh = Math.round(clampN((2 * (ly - (q.y + q.h / 2)) / q.h) * 100, 10, 90)); }, (q) => Math.round(q.thh == null ? (q.th == null ? 34 : q.th) : q.thh) + '%');
+      add('thv', [cx + (o.w * tvv) / 2, o.y], (q, lx, ly, wx, wy, e) => { const v = Math.round(clampN((2 * (lx - (q.x + q.w / 2)) / q.w) * 100, 10, 90)); q.thv = v; if (!(e && e.ctrlKey)) q.thh = v; }, (q) => Math.round(q.thv == null ? (q.th == null ? 34 : q.th) : q.thv) + '%');
+      add('thh', [o.x + o.w, cy + (o.h * thh2) / 2], (q, lx, ly, wx, wy, e) => { const v = Math.round(clampN((2 * (ly - (q.y + q.h / 2)) / q.h) * 100, 10, 90)); q.thh = v; if (!(e && e.ctrlKey)) q.thv = v; }, (q) => Math.round(q.thh == null ? (q.th == null ? 34 : q.th) : q.thh) + '%');
     }
     if (t === 'polygon' && o.shape === 'barrow') {
       const bw = clampN((o.bw == null ? 50 : o.bw) / 100, 0.1, 0.95), hl = clampN((o.hl == null ? 45 : o.hl) / 100, 0.1, 0.8);
@@ -242,10 +257,8 @@
       const v = clampN(o.val == null ? 65 : o.val, 0, 100);
       add('val', [o.x + (o.w * v) / 100, cy], (q, lx) => { q.val = Math.round(clampN(((lx - q.x) / q.w) * 100, 0, 100)); }, (q) => Math.round(q.val) + '%');
     }
-    if (t === 'spot' || t === 'fx') {
-      const k = t === 'spot' ? 'feather' : 'amt', cur = o[k] || 0, mx = t === 'spot' ? 80 : 80;
-      add('amt', [o.x + o.w, o.y + o.h - clampN(cur, 0, mx) * (o.h / mx) * 0.9], (q, lx, ly) => { q[k] = Math.round(clampN(((q.y + q.h - ly) / (q.h * 0.9)) * mx, t === 'spot' ? 0 : 2, mx)); }, (q) => Math.round(q[k]) + (t === 'spot' ? ' px' : ''));
-    }
+    if (t === 'spot') addCnt('amt', [cx, by], 'dim', 5, 100, 3, ' %');
+    if (t === 'fx' && o.mode !== 'black') addCnt('amt', [cx, by], 'amt', 2, 80, 4);
     return out;
   }
   OE.hint = null;
@@ -280,7 +293,20 @@
     if (o.type === 'pen' && o.anchors) {
       o.anchors.forEach((a, i) => { const w = O.apply(m, o.x + a.x, o.y + a.y); pts['pa' + i] = { x: w[0], y: w[1], cur: 'move', lens: true, pen: 'a', pi: i }; });
       const sa = OE.penSel && OE.penSel.id === o.id && OE.penSel.set.length <= 1 ? o.anchors[OE.penSel.i] : null;
-      if (sa) [['i', sa.i], ['o', sa.o]].forEach(([k, v]) => { const w = O.apply(m, o.x + sa.x + v[0], o.y + sa.y + v[1]); pts['ph' + k] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, pen: k, pi: OE.penSel.i }; });
+      if (sa) {
+        const si = OE.penSel.i, n = o.anchors.length;
+        [['i', sa.i], ['o', sa.o]].forEach(([k, v]) => {
+          const zero = Math.hypot(v[0], v[1]) < 0.01;
+          let dx = v[0], dy = v[1];
+          if (zero) { // a removed handle waits as a small ring beside the point, drag it to bring it back
+            const nb = k === 'o' ? o.anchors[si + 1] || (o.closed ? o.anchors[0] : null) : o.anchors[si - 1] || (o.closed ? o.anchors[n - 1] : null);
+            const vx = nb ? nb.x - sa.x : (k === 'o' ? 1 : -1), vy = nb ? nb.y - sa.y : 0, l = Math.hypot(vx, vy) || 1;
+            dx = (vx / l) * 16 / z; dy = (vy / l) * 16 / z;
+          }
+          const w = O.apply(m, o.x + sa.x + dx, o.y + sa.y + dy);
+          pts['ph' + k] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, pen: k, pi: OE.penSel.i, zero };
+        });
+      }
     }
     if (o.type === 'lens') { const w = O.apply(m, o.sx, o.sy); pts.lsrc = { x: w[0], y: w[1], cur: 'crosshair', lens: true }; }
     return pts;
@@ -398,7 +424,8 @@
     const d = doc(), one = OE.single();
     if (!d || !one || one.type !== 'pen') return false;
     const hh = hitHandle(one, pt, d.zoom);
-    if (hh && hh.p.pen === 'a') {
+    if (hh && (hh.p.pen === 'i' || hh.p.pen === 'o')) { one.anchors[hh.p.pi][hh.p.pen] = [0, 0]; OE.penSel = { id: one.id, i: hh.p.pi, set: [hh.p.pi] }; }
+    else if (hh && hh.p.pen === 'a') {
       const set = OE.penSel && OE.penSel.id === one.id && OE.penSel.set.includes(hh.p.pi) ? OE.penSel.set : [hh.p.pi];
       set.forEach((ix) => O.penToggle(one, ix)); OE.penSel = { id: one.id, i: hh.p.pi, set: set.slice() };
     }
@@ -489,10 +516,11 @@
             OE.hsel = keep.length ? { id: one.id, ids: keep } : null; OE.drag = null; PV.viewer.requestRender(); return true;
           }
           if (cur.includes(hid)) { const hp0 = handlePoints(one, z); OE.drag = { kind: 'gh', id: one.id, m0, hid, multi: cur, start: pt, hp0: Object.fromEntries(cur.map((id) => [id, [hp0['g_' + id].x, hp0['g_' + id].y]])) }; }
+          if (OE.drag && OE.drag.multi) { const gs = ghandles(one, z); OE.drag.v0s = Object.fromEntries(cur.map((id) => { const g = gs.find((x) => x.id === id); return [id, g && g.val ? g.val(one) : null]; })); }
           else {
             OE.hsel = null; OE.drag = { kind: 'gh', id: one.id, m0, hid };
             const g0 = ghandles(one, z).find((x) => x.id === hid);
-            if (g0 && g0.cnt) Object.assign(OE.drag, { v0: one[g0.cnt.key], sx: pt.x });
+            if (g0 && g0.cnt) Object.assign(OE.drag, { v0: one[g0.cnt.key], sx: pt.x, sy: pt.y });
           }
         }
         else if (hh.p.dpi != null) OE.drag = { kind: 'dimpt', id: one.id, m0, i: hh.p.dpi };
@@ -572,7 +600,6 @@
         a[dr.h] = v;
         const lo = Math.hypot(a[other][0], a[other][1]), lv = Math.hypot(v[0], v[1]);
         if (!(e && e.altKey) && lo > 0.01 && lv > 0.01) a[other] = [-v[0] / lv * lo, -v[1] / lv * lo];
-        else if (!(e && e.altKey) && lo <= 0.01 && lv > 0.01) a[other] = [-v[0], -v[1]];
         OE.hint = { x: pt.x, y: pt.y, text: Math.round(lv) + ' px' };
       }
       O.fitBox(o);
@@ -581,6 +608,18 @@
     } else if (dr.kind === 'gh') {
       const o = d.objects.find((q) => q.id === dr.id);
       if (!o) return;
+      if (dr.multi && dr.v0s && dr.v0s[dr.hid] != null) {
+        // handles that carry a value (corner radii): every selected one changes by the same amount
+        const gs = ghandles(o, d.zoom), gp = gs.find((x) => x.id === dr.hid);
+        const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
+        gp.drag(o, lx, ly, pt.x, pt.y, e, d.zoom);
+        const delta = gp.val(o) - dr.v0s[dr.hid];
+        dr.multi.forEach((id) => { const g2 = gs.find((x) => x.id === id); if (g2 && g2.setv && id !== dr.hid) g2.setv(o, Math.round(dr.v0s[id] + delta)); });
+        O.sync(o);
+        OE.hint = { x: pt.x, y: pt.y, text: gp.text(o) };
+        PV.viewer.requestRender();
+        return;
+      }
       if (dr.multi) {
         dr.multi.forEach((id) => {
           const g2 = ghandles(o, d.zoom).find((x) => x.id === id);
@@ -598,7 +637,7 @@
       const g = ghandles(o, d.zoom).find((x) => x.id === dr.hid);
       if (!g) return;
       if (g.cnt) {
-        o[g.cnt.key] = clampN(Math.round(dr.v0) + Math.round(((pt.x - dr.sx) * d.zoom) / 20), g.cnt.min, g.cnt.max);
+        o[g.cnt.key] = clampN(Math.round(dr.v0) + Math.round((((g.cnt.axis === 'y' ? pt.y - dr.sy : pt.x - dr.sx)) * d.zoom) / (g.cnt.px || 20)), g.cnt.min, g.cnt.max);
         O.sync(o);
         OE.hint = { x: pt.x, y: pt.y, text: g.text(o) };
         PV.viewer.requestRender();
@@ -847,6 +886,7 @@
       }
       Object.keys(hp).filter((k) => hp[k].arm || hp[k].lens).forEach((k) => {
         const p = hp[k];
+        if (p.zero) { ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2ecc40'; ctx.lineWidth = 1.5 * px; ctx.setLineDash([2 * px, 2 * px]); ctx.beginPath(); ctx.arc(p.x, p.y, 4 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); return; }
         if (p.cnt) { ctx.fillStyle = '#2ecc40'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5 * px; ctx.beginPath(); ctx.moveTo(p.x, p.y - 7 * px); ctx.lineTo(p.x + 7 * px, p.y); ctx.lineTo(p.x, p.y + 7 * px); ctx.lineTo(p.x - 7 * px, p.y); ctx.closePath(); ctx.fill(); ctx.stroke(); return; }
         if (p.gh && inSelH(o, p.gh)) { ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2ecc40'; ctx.lineWidth = 2 * px; ctx.beginPath(); ctx.arc(p.x, p.y, 5.5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); return; }
         if (p.pen === 'a') { const on = OE.penSel && OE.penSel.id === o.id && OE.penSel.set.includes(p.pi), sm = O.penSmooth(o.anchors[p.pi]); ctx.fillStyle = on ? '#ffffff' : '#2ecc40'; ctx.strokeStyle = '#2ecc40'; ctx.lineWidth = 1.5 * px; ctx.beginPath(); if (sm) ctx.arc(p.x, p.y, 5 * px, 0, Math.PI * 2); else ctx.rect(p.x - 4.5 * px, p.y - 4.5 * px, 9 * px, 9 * px); ctx.fill(); ctx.stroke(); return; }

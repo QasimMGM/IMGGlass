@@ -641,17 +641,19 @@
     const baseHalf = pitch * (1 - U.clamp((o.gapP == null ? 30 : o.gapP) / 100, 0, 1)) / 2;
     const pt = (a, f) => [cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f];
     ctx.beginPath();
-    let first = true;
-    const add = (p) => { if (first) { ctx.moveTo(p[0], p[1]); first = false; } else ctx.lineTo(p[0], p[1]); };
+    const tr = Math.max(0, o.tr || 0), gr = Math.max(0, o.gr || 0);
+    const pts = [], rad = [];
+    const add = (p, r) => { pts.push(p); rad.push(r || 0); };
     for (let i = 0; i < N; i++) {
       const phi = i * pitch - Math.PI / 2;
-      add(pt(phi - baseHalf, rootF)); add(pt(phi - tipHalf, 1)); add(pt(phi + tipHalf, 1)); add(pt(phi + baseHalf, rootF));
+      add(pt(phi - baseHalf, rootF), gr); add(pt(phi - tipHalf, 1), tr); add(pt(phi + tipHalf, 1), tr); add(pt(phi + baseHalf, rootF), gr);
       // the bottom of the gap follows the root circle
       const from = phi + baseHalf, to = phi + pitch - baseHalf;
-      const steps = Math.max(0, Math.ceil((to - from) / U.rad(6)) - 1);
-      for (let k2 = 1; k2 <= steps; k2++) add(pt(from + ((to - from) * k2) / (steps + 1), rootF));
+      const steps = Math.max(0, Math.ceil((to - from) / U.rad(gr > 0 ? 25 : 6)) - 1);
+      for (let k2 = 1; k2 <= steps; k2++) add(pt(from + ((to - from) * k2) / (steps + 1), rootF), 0);
     }
-    ctx.closePath();
+    if (tr > 0 || gr > 0) roundedPath(ctx, pts, rad);
+    else { pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }
     if (holeF > 0 && holeF < rootF) { ctx.moveTo(cx + rx * holeF, cy); ctx.ellipse(cx, cy, rx * holeF, ry * holeF, 0, 0, Math.PI * 2, true); }
     ctx.lineJoin = 'round';
     finish(ctx, o);

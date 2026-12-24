@@ -37,7 +37,7 @@
 
   // ======================= Draw =======================
   const draw = { sub: 'select', sides: 5, inner: 0.45, top: 0.6, tskew: 0, pskew: 30, rlv: 0, rrv: 0, rtx: 0, head: 'single', lensMag: 2.5, lensAw: 45, lensD: 0, lensStroke: null, lensSw: null, dim: { unit: 'px', dec: 0, fs: 28, ext: 24, k: 1, ulabel: '', mode: 'free', stroke: '#000000', sw: 3, tcol: '#ffffff', plate: true },
-    sp: { turns: 4, a1: 0, a2: 360 }, pg: { rings: 5, spokes: 8, a1: 0, a2: 360 }, cg: { teeth: 12, holeP: 30, rootP: 78, tipP: 35, gapP: 30 }, qr: { text: '', ec: 'M', qm: 2, qfg: '#000000', qbg: '#ffffff', bgOn: true }, arcMode: 'open', a1: 200, a2: 340, radius: 0, emoji: '😀', badge: 1, penFill: true, click: 'left', hole: 0, s1: 0, s2: 360, last: {} };
+    sp: { turns: 4, a1: 0, a2: 360 }, pg: { rings: 5, spokes: 8, a1: 0, a2: 360 }, cg: { teeth: 12, holeP: 30, rootP: 78, tipP: 35, gapP: 30, tr: 0, gr: 0 }, qr: { text: '', ec: 'M', qm: 2, qfg: '#000000', qbg: '#ffffff', bgOn: true }, arcMode: 'open', a1: 200, a2: 340, radius: 0, emoji: '😀', badge: 1, penFill: true, click: 'left', hole: 0, s1: 0, s2: 360, last: {} };
   const pen = { obj: null, drag: null, cursor: null };
   let creating = null;
 
@@ -226,7 +226,7 @@
     const sl = (key, label, min, max, unit, step) => w.appendChild(ui().slider({ label: t(label), min, max, step: step || 1, value: get(key), unit: unit || '', onInput: (v) => set(key, v), onChange: commit }).el);
     if (type === 'spiral') { sl('turns', 'sp_turns', 1, 20); sl('a1', 'arc_start', 0, 360, '°'); sl('a2', 'arc_end', 0, 360, '°'); }
     if (type === 'polar') { sl('rings', 'pg_rings', 1, 24); sl('spokes', 'pg_spokes', 0, 48); sl('a1', 'arc_start', 0, 360, '°'); sl('a2', 'arc_end', 0, 360, '°'); }
-    if (type === 'cog') { sl('teeth', 'cg_teeth', 3, 60); sl('holeP', 'cg_hole', 0, 90, '%'); sl('rootP', 'cg_root', 10, 98, '%'); sl('tipP', 'cg_tip', 0, 100, '%'); sl('gapP', 'cg_gap', 0, 100, '%'); }
+    if (type === 'cog') { sl('teeth', 'cg_teeth', 3, 60); sl('holeP', 'cg_hole', 0, 90, '%'); sl('rootP', 'cg_root', 10, 98, '%'); sl('tipP', 'cg_tip', 0, 100, '%'); sl('gapP', 'cg_gap', 0, 100, '%'); sl('tr', 'cg_tipr', 0, 100, 'px'); sl('gr', 'cg_gapr', 0, 100, 'px'); }
     if (type === 'lens') { sl('mag', 'lens_mag', 1.2, 8, '×', 0.1); sl('aw', 'lens_arm', 10, 95, '%'); }
     if (type === 'qr') {
       const ta = h('textarea', { class: 'textarea', rows: 3, placeholder: t('qr_ph') });
