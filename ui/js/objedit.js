@@ -300,7 +300,7 @@
         const si = OE.penSel.i, n = o.anchors.length;
         [['i', sa.i], ['o', sa.o]].forEach(([k, v]) => {
           const zero = Math.hypot(v[0], v[1]) < 0.01;
-          if (zero && !sa['z' + k]) return; // a point that never had a handle on this side shows no ring
+          if (zero) return; // a removed handle is brought back by a double-click on the point
           let dx = v[0], dy = v[1];
           if (zero) { // a removed handle waits as a small ring beside the point, drag it to bring it back
             const nb = k === 'o' ? o.anchors[si + 1] || (o.closed ? o.anchors[0] : null) : o.anchors[si - 1] || (o.closed ? o.anchors[n - 1] : null);
@@ -428,7 +428,7 @@
     const d = doc(), one = OE.single();
     if (!d || !one || one.type !== 'pen') return false;
     const hh = hitHandle(one, pt, d.zoom);
-    if (hh && (hh.p.pen === 'i' || hh.p.pen === 'o')) { one.anchors[hh.p.pi][hh.p.pen] = [0, 0]; one.anchors[hh.p.pi]['z' + hh.p.pen] = true; OE.penSel = { id: one.id, i: hh.p.pi, set: [hh.p.pi] }; }
+    if (hh && (hh.p.pen === 'i' || hh.p.pen === 'o')) { one.anchors[hh.p.pi][hh.p.pen] = [0, 0]; OE.penSel = { id: one.id, i: hh.p.pi, set: [hh.p.pi] }; }
     else if (hh && hh.p.pen === 'a') {
       const set = OE.penSel && OE.penSel.id === one.id && OE.penSel.set.includes(hh.p.pi) ? OE.penSel.set : [hh.p.pi];
       set.forEach((ix) => O.penToggle(one, ix)); OE.penSel = { id: one.id, i: hh.p.pi, set: set.slice() };
@@ -935,7 +935,22 @@
   const ui = () => PV.ui;
 
   // fill/stroke/etc. Edits selected objects and the default style for new ones.
+  // which look controls really act on each kind of object (the others are hidden so no control is left that does nothing)
+  OE.styleCaps = (kind, mode) => ({
+    qr: { fill: false, stroke: false, sw: false, dash: false },
+    mark: { fill: false, dash: false },
+    mouse: { sw: false, dash: false, fillLabel: 'style_highlight', strokeLabel: 'style_marker' },
+    badge: { dash: false, fillLabel: 'style_badge_fill', strokeLabel: 'style_badge_ring' },
+    fx: { fill: mode === 'black', dash: false, shadow: false, blur: false },
+    spot: { fill: true, stroke: false, sw: false, dash: false, shadow: false, blur: false, fillLabel: 'style_dim_color' },
+    lens: { fill: false, dash: false },
+    dim: { fill: false },
+    scale: { dash: false },
+    pbar: { dash: false },
+  }[kind] || {});
   OE.stylePanel = (opts = {}) => {
+    const caps = opts.caps || {};
+    const on = (k) => caps[k] !== false;
     const st = PV.state.style;
     const o = OE.single() || OE.selected()[0] || null;
     const src = o || st;
@@ -946,27 +961,29 @@
       if (!live) OE.commit('style');
     };
     const wrap = h('div');
-    if (!opts.noFill) {
-      wrap.appendChild(ui().colorRow({ label: t('fill'), checked: !!src.fillOn, value: src.fill,
+    if (!opts.noFill && on('fill')) {
+      wrap.appendChild(ui().colorRow({ label: t(caps.fillLabel || 'fill'), checked: !!src.fillOn, value: src.fill,
         onToggle: (v) => set('fillOn', v),
         onInput: (v) => { set('fill', v, true); PV.bus.emit('colorschanged'); }, onChange: () => OE.commit('style') }).el);
     }
-    wrap.appendChild(ui().colorRow({ label: t('stroke'), checked: !!src.strokeOn, value: src.stroke,
+    if (on('stroke')) wrap.appendChild(ui().colorRow({ label: t(caps.strokeLabel || 'stroke'), checked: !!src.strokeOn, value: src.stroke,
       onToggle: (v) => set('strokeOn', v),
       onInput: (v) => { set('stroke', v, true); PV.bus.emit('colorschanged'); }, onChange: () => OE.commit('style') }).el);
-    wrap.appendChild(ui().slider({ label: t('stroke_width'), min: 0, max: 60, value: src.sw, onInput: (v) => set('sw', v, true), onChange: () => OE.commit('style') }).el);
-    if (!opts.noDash) {
+    if (on('sw')) wrap.appendChild(ui().slider({ label: t('stroke_width'), min: 0, max: 60, value: src.sw, onInput: (v) => set('sw', v, true), onChange: () => OE.commit('style') }).el);
+    if (!opts.noDash && on('dash')) {
       wrap.appendChild(ui().select({
         label: t('line_style'), value: src.dash, onChange: (v) => set('dash', v),
         options: [{ v: 'solid', l: t('solid') }, { v: 'dash', l: t('dashed') }, { v: 'dot', l: t('dotted') }],
       }).el);
     }
     wrap.appendChild(ui().slider({ label: t('opacity'), min: 5, max: 100, value: Math.round(src.opacity * 100), unit: '%', onInput: (v) => set('opacity', v / 100, true), onChange: () => OE.commit('style') }).el);
-    wrap.appendChild(ui().slider({ label: t('blur'), min: 0, max: 30, value: src.blur, onInput: (v) => set('blur', v, true), onChange: () => OE.commit('style') }).el);
+    if (on('blur')) wrap.appendChild(ui().slider({ label: t('blur'), min: 0, max: 30, value: src.blur, onInput: (v) => set('blur', v, true), onChange: () => OE.commit('style') }).el);
+    if (on('shadow')) {
     wrap.appendChild(ui().check({ label: t('shadow'), value: src.shadow, onChange: (v) => set('shadow', v) }).el);
     wrap.appendChild(ui().slider({ label: t('shadow_blur'), min: 0, max: 60, value: src.shBlur, onInput: (v) => set('shBlur', v, true), onChange: () => OE.commit('style') }).el);
     wrap.appendChild(ui().slider({ label: t('shadow_x'), min: -40, max: 40, value: src.shDx, onInput: (v) => set('shDx', v, true), onChange: () => OE.commit('style') }).el);
     wrap.appendChild(ui().slider({ label: t('shadow_y'), min: -40, max: 40, value: src.shDy, onInput: (v) => set('shDy', v, true), onChange: () => OE.commit('style') }).el);
+    }
     return ui().section(t('appearance'), wrap);
   };
 

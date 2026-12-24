@@ -624,3 +624,15 @@ input[type="checkbox"] { width: 14px; height: 14px; }
 .repeatrow3 .field { flex-direction: column; align-items: stretch; gap: 1px; margin: 2px 0; }
 .repeatrow3 .field > .flabel { flex: none; font-size: 11px; }
 .repeatrow3 .field > :not(.flabel) { width: 100%; }
+
+/* two levels of tools: group tabs (level 1) and the framed tools of the open group (level 2) */
+.toolsel { margin: 4px 0 6px; }
+.gtabs { display: flex; gap: 1px; padding: 0 2px; position: relative; z-index: 1; }
+.gtab { flex: 1; min-width: 0; height: 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 0; margin-top: 3px; border: 1px solid var(--border); border-bottom: 0; border-radius: 7px 7px 0 0; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 9.5px; line-height: 1.05; }
+.gtab span { max-width: 100%; white-space: nowrap; }
+.gtab:hover:not(.on) { color: var(--text); background: var(--panel3); }
+.gtab.on { background: var(--panel2); color: var(--accent); margin-top: 0; height: 41px; margin-bottom: -1px; border-top: 2px solid var(--accent); font-weight: 600; }
+.toolbox { border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); padding: 5px; }
+.toolbox .subgrid { margin-top: 0; }
+.toolbox .subbtn { background: var(--panel); height: 26px; }
+.toolbox .subbtn.on { background: var(--accent); }

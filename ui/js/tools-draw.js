@@ -55,15 +55,12 @@
   // tool groups: [id, icon, [sub ids], title key]
   const GROUPS = [
     ['open', 'pen', ['pen', 'pencil', 'line', 'arrow', 'carrow', 'arc', 'spiral', 'wave', 'brace', 'mark'], 'grp_open'],
-    ['closed', 'rect', ['rect', 'ellipse', 'heart', 'plus', 'crescent', 'cloud', 'flower', 'cog', 'barrow'], 'grp_closed'],
+    ['closed', 'rect', ['rect', 'tri', 'trap', 'para', 'rhomb', 'polygon', 'star', 'ellipse', 'heart', 'plus', 'crescent', 'cloud', 'flower', 'cog', 'barrow'], 'grp_closed'],
     ['measure', 'dimension', ['dim', 'scale', 'grid', 'polar', 'pbar'], 'grp_measure'],
     ['fx', 'blurfx', ['lens', 'fx', 'spot'], 'grp_fx'],
     ['symbols', 'emoji', ['emoji', 'badge', 'mouse', 'qr'], 'grp_symbols'],
   ];
   // shapes that are polygons with a `shape` id
-  // the rectangle family: one button in the tool grid + a row of icons to choose the form
-  const FAMILY = ['rect', 'trap', 'para', 'rhomb', 'tri', 'polygon', 'star'];
-  const familyOf = (o) => (!o ? null : o.type === 'rect' ? 'rect' : o.type !== 'polygon' ? null : o.star ? 'star' : !o.shape ? 'polygon' : FAMILY.includes(o.shape) ? o.shape : null);
   const POLY_SHAPES = ['tri', 'trap', 'para', 'rhomb', 'heart', 'plus', 'crescent', 'flower', 'barrow'];
 
   // defaults of the parameters of the newer tools; changes are remembered for the next shape of the session
@@ -106,7 +103,7 @@
     if (type === 'qr') Object.assign(o, draw.qr, { text: draw.qr.text || (PV.settings.data.qrText || 'IMGGlass') });
     if (type === 'arc') { o.mode = draw.arcMode; o.a1 = draw.a1; o.a2 = draw.a2; o.fillOn = draw.arcMode !== 'open' && st().fillOn; }
     if (type === 'emoji') o.ch = draw.emoji;
-    if (type === 'badge') { o.n = draw.badge; o.fill = st().fill; o.stroke = PV.state.badgeStroke || '#ffffff'; }
+    if (type === 'badge') { o.ncol = draw.ncol || '#ffffff'; o.n = draw.badge; o.fill = st().fill; o.stroke = PV.state.badgeStroke || '#ffffff'; }
     if (type === 'mouse') { o.click = draw.click; }
     if (type === 'lens') {
       const dd = doc(), D0 = draw.lensD || Math.max(110, Math.round(Math.min(dd.w, dd.h) * 0.22));
@@ -299,27 +296,6 @@
     return w;
   }
 
-  // change a rectangle-family object into another form (size, colours, stroke and shadow stay)
-  function convertShape(id) {
-    OE.mutate((q) => {
-      const cur = familyOf(q);
-      if (!cur || cur === id) return;
-      const r = q.type === 'rect' ? (q.radius || 0) : (q.crn || 0);
-      ['shape', 'rr', 'crn', 'ro', 'ri', 'top', 'skew', 'lv', 'rv', 'tx'].forEach((k) => { delete q[k]; });
-      if (id === 'rect') { q.type = 'rect'; q.radius = r; delete q.sides; delete q.star; delete q.inner; return; }
-      q.type = 'polygon'; delete q.radius;
-      q.sides = Math.max(3, draw.sides | 0 || 5); q.star = id === 'star'; q.inner = draw.inner;
-      if (id === 'star') q.ro = r; else if (id !== 'polygon') q.shape = id;
-      if (id === 'polygon') q.crn = r;
-      if (id === 'trap') { q.top = draw.top; q.skew = draw.tskew; }
-      if (id === 'para') q.skew = draw.pskew;
-      if (id === 'rhomb') { q.lv = draw.rlv; q.rv = draw.rrv; q.tx = draw.rtx; }
-      if (id === 'tri') { q.tx = draw.ttx || 0; q.crn = r; }
-      if (id === 'trap' || id === 'para' || id === 'rhomb') q.crn = r;
-    });
-    OE.commit('edit');
-  }
-
   function objOptions(o) {
     const wrap = h('div');
     const changeAll = (fn) => { OE.mutate(fn); OE.commit('edit'); };
@@ -342,6 +318,7 @@
       wrap.appendChild(ui().slider({ label: t('sides'), min: 3, max: 16, value: o.sides, onInput: (v) => { draw.sides = v; OE.mutate((q) => { q.sides = v; }); }, onChange: () => OE.commit('edit') }).el);
       if (o.star) wrap.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(o.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; OE.mutate((q) => { q.inner = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
     }
+    if (o.type === 'badge') wrap.appendChild(ui().colorRow({ label: t('badge_num_color'), value: o.ncol || '#ffffff', onInput: (v) => { draw.ncol = v; OE.mutate((q) => { q.ncol = v; }); }, onChange: () => OE.commit('edit') }).el);
     if (o.type === 'pen') wrap.appendChild(h('div', { class: 'hint' }, t('pen_edit_hint')));
     if (o.type === 'polygon' && O.roundable(o)) {
       if (o.star) {
@@ -430,31 +407,23 @@
     deactivate() { if (pen.obj) penFinish(false); creating = null; },
     panel(body) {
       // tools are grouped (open lines / closed shapes / measuring / effects / symbols); 'select' stays a single button
-      const gOf = (id) => { if (FAMILY.includes(id)) return 'closed'; const g = GROUPS.find((x) => x[2].includes(id)); return g ? g[0] : null; };
+      const gOf = (id) => { const g = GROUPS.find((x) => x[2].includes(id)); return g ? g[0] : null; };
       // the group the user looked at stays; it only follows the tool when the tool was changed from outside (a shortcut)
       if (draw._seen !== draw.sub) { draw._seen = draw.sub; if (draw.sub !== 'select' && gOf(draw.sub)) draw.grp = gOf(draw.sub); }
       const curG = draw.grp || 'open';
       const pick = (id) => { if (pen.obj) penFinish(false); draw.sub = id; draw.tab = 'props'; T.renderPanel(); };
       const iconOf = (id) => (SUBS.find((x) => x[0] === id) || [])[1];
-      const gbar = h('div', { class: 'grpbar' },
-        h('button', { type: 'button', class: 'subbtn grpbtn' + (draw.sub === 'select' ? ' on' : ''), title: t('sub_select'), onclick: () => pick('select') }, ui().icon('mouse', 18)),
-        h('span', { class: 'grpsep' }),
+      // level 1: group tabs (icon + name); level 2: the tools of the open group inside the frame under them
+      const gbar = h('div', { class: 'gtabs' },
         GROUPS.map(([gid, gicon, ids, gtitle]) => h('button', {
-          type: 'button', class: 'subbtn grpbtn' + (gid === curG ? ' cur' : ''), title: t(gtitle),
-          onclick: () => { draw.grp = gid; draw.tab = 'props'; T.renderPanel(); },
-        }, ui().icon(gicon, 18))));
+          type: 'button', class: 'gtab' + (gid === curG ? ' on' : ''), title: t(gtitle),
+          onclick: () => { draw.grp = gid; draw.tab = 'props'; const first = ids[0]; if (!(gOf(draw.sub) === gid)) pick(first); else T.renderPanel(); },
+        }, ui().icon(gicon, 18), h('span', null, t(gtitle + '_s')))));
       const grp = GROUPS.find((x) => x[0] === curG);
-      const grid = h('div', { class: 'subgrid' }, grp[2].map((id) => h('button', {
-        type: 'button', class: 'subbtn' + ((id === 'rect' ? FAMILY.includes(draw.sub) : draw.sub === id) ? ' on' : ''), title: t(id === 'rect' ? 'sub_family' : 'sub_' + id),
-        onclick: () => pick(id === 'rect' && FAMILY.includes(draw.sub) ? draw.sub : id),
-      }, ui().icon(iconOf(id), 18))));
+      const toolBtn = (id) => h('button', { type: 'button', class: 'subbtn' + (draw.sub === id ? ' on' : ''), title: t('sub_' + id), onclick: () => pick(id) }, ui().icon(iconOf(id), 18));
+      const grid = h('div', { class: 'subgrid' }, toolBtn('select'), grp[2].map(toolBtn));
       const one = OE.single();
-      const fam = familyOf(one);
-      const famRow = (fam || FAMILY.includes(draw.sub)) ? h('div', { class: 'grpbar famrow' }, FAMILY.map((id) => h('button', {
-        type: 'button', class: 'subbtn grpbtn' + ((fam || draw.sub) === id ? ' on' : ''), title: t('sub_' + id),
-        onclick: () => { if (fam) convertShape(id); draw.sub = id; draw.tab = 'props'; T.renderPanel(); },
-      }, ui().icon(iconOf(id), 18)))) : null;
-      body.appendChild(ui().section(null, gbar, grid, famRow));
+      body.appendChild(h('div', { class: 'toolsel' }, gbar, h('div', { class: 'toolbox' }, grid)));
       const opts = h('div');
       if (one) opts.appendChild(objOptions(one));
       else {
@@ -483,6 +452,7 @@
           opts.appendChild(h('div', { class: 'hint' }, t('ellipse_hint')));
         }
         if (s === 'emoji') opts.appendChild(emojiGrid(() => { }));
+        if (s === 'badge') opts.appendChild(ui().colorRow({ label: t('badge_num_color'), value: draw.ncol || '#ffffff', onInput: (v) => { draw.ncol = v; } }).el);
         if (s === 'badge') opts.appendChild(ui().row(ui().num({ label: t('next_number'), value: draw.badge, min: 0, onChange: (v) => { draw.badge = v; } }).el,
           ui().btn({ label: t('restart_numbering'), icon: 'refresh', onClick: () => { draw.badge = 1; T.renderPanel(); } })));
         if (s === 'mouse') opts.appendChild(ui().select({ label: t('mouse_click'), value: draw.click, onChange: (v) => { draw.click = v; }, options: [{ v: 'left', l: t('click_left') }, { v: 'right', l: t('click_right') }, { v: 'wheel', l: t('click_wheel') }, { v: 'none', l: t('click_none') }] }).el);
@@ -492,7 +462,9 @@
       // two connected tabs: properties (options, look, size) and arrange (turn, flip, order, align, merge ...)
       const propsPane = h('div', { class: 'ptabpane' }), arrPane = h('div', { class: 'ptabpane' }), patPane = h('div', { class: 'ptabpane' });
       if (opts.childNodes.length) propsPane.appendChild(ui().section(t('options'), opts));
-      if (draw.sub !== 'emoji' && one?.type !== 'emoji') propsPane.appendChild(OE.stylePanel({ noFill: one ? (LINEISH.includes(one.type) && one.type !== 'pen') : LINEISH.includes(typeOf(draw.sub)), noDash: false }));
+      const capKind = one ? (one.type === 'arrow' && one.dim ? 'dim' : one.type) : (draw.sub === 'dim' ? 'dim' : typeOf(draw.sub));
+      const caps = OE.styleCaps(capKind, one ? one.mode : PM.fx.mode);
+      if (draw.sub !== 'emoji' && one?.type !== 'emoji') propsPane.appendChild(OE.stylePanel({ caps, noFill: one ? (LINEISH.includes(one.type) && one.type !== 'pen') : LINEISH.includes(typeOf(draw.sub)), noDash: false }));
       propsPane.appendChild(OE.transformPanel());
       const arr = OE.arrangePanel({ merge: true, part: 'arrange' });
       arrPane.appendChild(arr.childNodes.length ? arr : h('div', { class: 'hint pad' }, t('select_obj_hint')));

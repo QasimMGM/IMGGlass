@@ -1077,7 +1077,7 @@
         ctx.beginPath(); ctx.arc(o.x + o.w / 2, o.y + o.h / 2, s / 2, 0, Math.PI * 2);
         finish(ctx, o);
         ctx.shadowColor = 'transparent'; ctx.setLineDash([]);
-        ctx.fillStyle = '#ffffff'; ctx.font = `bold ${s * 0.55}px "Segoe UI", Arial, sans-serif`;
+        ctx.fillStyle = o.ncol || '#ffffff'; ctx.font = `bold ${s * 0.55}px "Segoe UI", Arial, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'ltr';
         ctx.fillText(String(o.n), o.x + o.w / 2, o.y + o.h / 2 + s * 0.04);
         break;
@@ -1460,15 +1460,16 @@
   O.penToggle = (o, i) => {
     const a = o.anchors[i];
     if (!a) return;
-    if (isSmooth(a)) { a.i = [0, 0]; a.o = [0, 0]; a.zi = true; a.zo = true; return; }
-    delete a.zi; delete a.zo;
+    const zi = Math.hypot(a.i[0], a.i[1]) < 0.01, zo = Math.hypot(a.o[0], a.o[1]) < 0.01;
+    if (!zi && !zo) { a.i = [0, 0]; a.o = [0, 0]; return; } // fully smooth -> sharp
     const n = o.anchors.length, prev = o.anchors[i - 1] || (o.closed ? o.anchors[n - 1] : null), next = o.anchors[i + 1] || (o.closed ? o.anchors[0] : null);
     const p = prev || a, q = next || a;
     let dx = q.x - p.x, dy = q.y - p.y; const l = Math.hypot(dx, dy) || 1;
     const dp = prev ? Math.hypot(a.x - prev.x, a.y - prev.y) : 0, dn = next ? Math.hypot(next.x - a.x, next.y - a.y) : 0;
     dx /= l; dy /= l;
-    a.o = next ? [dx * dn / 3, dy * dn / 3] : [0, 0];
-    a.i = prev ? [-dx * dp / 3, -dy * dp / 3] : [0, 0];
+    // sharp -> smooth (both handles) or half-sharp -> the removed handle comes back
+    if (zo) a.o = next ? [dx * dn / 3, dy * dn / 3] : [0, 0];
+    if (zi) a.i = prev ? [-dx * dp / 3, -dy * dp / 3] : [0, 0];
   };
   // add a point on the path at the place nearest to (lx, ly) (local to the object frame, not offset by o.x/o.y); the shape does not change
   O.penInsert = (o, lx, ly) => {
