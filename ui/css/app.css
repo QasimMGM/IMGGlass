@@ -523,3 +523,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .foldhead:hover { background: var(--panel2); }
 .foldic { display: inline-flex; color: var(--muted); }
 .fold { margin-top: 4px; }
+
+/* quick tooltips */
+#pvtip { position: fixed; z-index: 100000; max-width: 320px; padding: 5px 9px; border-radius: 6px; background: #0c0f16; color: #f1f4fa; border: 1px solid #343c52; font-size: 12px; line-height: 1.4; white-space: pre-line; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.45); opacity: 0; transition: opacity .08s; left: 0; top: 0; }
+#pvtip.on { opacity: 1; }
+:root[data-theme="light"] #pvtip { background: #ffffff; color: #1a2030; border-color: #c5ccdb; box-shadow: 0 4px 14px rgba(0,0,0,.18); }

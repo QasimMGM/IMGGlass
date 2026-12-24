@@ -637,7 +637,7 @@
       const g = ghandles(o, d.zoom).find((x) => x.id === dr.hid);
       if (!g) return;
       if (g.cnt) {
-        o[g.cnt.key] = clampN(Math.round(dr.v0) + Math.round((((g.cnt.axis === 'y' ? pt.y - dr.sy : pt.x - dr.sx)) * d.zoom) / (g.cnt.px || 20)), g.cnt.min, g.cnt.max);
+        o[g.cnt.key] = clampN(Math.round(dr.v0) + Math.round((((g.cnt.axis === 'y' ? dr.sy - pt.y : pt.x - dr.sx)) * d.zoom) / (g.cnt.px || 20)), g.cnt.min, g.cnt.max);
         O.sync(o);
         OE.hint = { x: pt.x, y: pt.y, text: g.text(o) };
         PV.viewer.requestRender();

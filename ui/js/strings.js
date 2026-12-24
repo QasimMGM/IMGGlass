@@ -1074,4 +1074,8 @@ PV.i18n.add({
   "rr_inner": ["استدارة الزوايا الداخلية", "Inner corner rounding"],
   "cg_tipr": ["تقويس رأس السن", "Tooth tip rounding"],
   "cg_gapr": ["تقويس قاع الشق", "Gap corner rounding"],
+  "tip_delay": ["ظهور نص التعريف", "Tooltip delay"],
+  "tip_instant": ["فوري", "Instant"],
+  "tip_fast": ["سريع", "Fast"],
+  "tip_normal": ["عادي", "Normal"],
 });
