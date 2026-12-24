@@ -289,6 +289,10 @@
       return [[l, o.y], [l + tw, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]];
     }
     if (o.shape === 'heart' || o.shape === 'crescent' || o.shape === 'flower' || o.shape === 'plus' || o.shape === 'barrow') return shapePts(o);
+    if (o.shape === 'tri') {
+      const g = Math.max(-100, Math.min(100, o.tx || 0)) / 100;
+      return [[o.x + o.w / 2 + g * o.w / 2, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]];
+    }
     if (o.shape === 'rhomb') {
       const cx = o.x + o.w / 2, cy = o.y + o.h / 2, g = (v) => Math.max(-90, Math.min(90, v || 0)) / 100;
       return [[cx + g(o.tx) * o.w / 2, o.y], [o.x + o.w, cy + g(o.rv) * o.h / 2], [cx, o.y + o.h], [o.x, cy + g(o.lv) * o.h / 2]];
@@ -312,7 +316,7 @@
   }
 
   O.polyPoints = polyPoints;
-  const ROUNDABLE = (o) => !o.shape || o.shape === 'trap' || o.shape === 'para' || o.shape === 'rhomb';
+  const ROUNDABLE = (o) => !o.shape || o.shape === 'tri' || o.shape === 'trap' || o.shape === 'para' || o.shape === 'rhomb';
   O.roundable = ROUNDABLE;
   // radius of every corner of a polygon-like shape (own radii for the 4-corner shapes, outer/inner for stars, one for the rest)
   O.cornerRadii = (o, n) => {

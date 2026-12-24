@@ -528,3 +528,85 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 #pvtip { position: fixed; z-index: 100000; max-width: 320px; padding: 5px 9px; border-radius: 6px; background: #0c0f16; color: #f1f4fa; border: 1px solid #343c52; font-size: 12px; line-height: 1.4; white-space: pre-line; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.45); opacity: 0; transition: opacity .08s; left: 0; top: 0; }
 #pvtip.on { opacity: 1; }
 :root[data-theme="light"] #pvtip { background: #ffffff; color: #1a2030; border-color: #c5ccdb; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+
+/* ===== compact interface (v1.6): smaller controls, one line per option ===== */
+:root { --c-row: 24px; --c-gap: 4px; --c-fs: 12px; }
+#toolpanel, #menu { font-size: var(--c-fs); }
+.tphead { padding: 7px 10px; font-size: 13px; }
+.tpbody { padding: 4px 8px 10px; }
+.psec { padding: 5px 0 6px; }
+.ptitle { margin: 2px 0 4px; font-size: 12px; }
+.ptitle.sub { margin-top: 5px; font-size: 11.5px; }
+.btn { padding: 3px 8px; min-height: 26px; gap: 5px; border-radius: 7px; }
+.sel, .textin, .numbox, .textarea, .pathin, .filterin, select { padding: 2px 6px; min-height: var(--c-row); border-radius: 6px; font-size: var(--c-fs); }
+.numbox { width: 54px; padding: 1px 3px; min-height: 22px; }
+.numbox.wide { width: 100%; }
+input[type="color"] { width: 34px; height: 22px; border-radius: 6px; padding: 1px; }
+input[type="checkbox"] { width: 14px; height: 14px; }
+.check { gap: 6px; padding: 1px 0; }
+.btnrow { gap: 4px; margin: 4px 0; }
+.btnrow .btn, .segbtn { min-height: 26px; }
+.segbtn { padding: 2px 6px; border-radius: 6px; gap: 4px; }
+.seg { gap: 3px; margin: 4px 0; }
+.hint { font-size: 11.5px; margin: 4px 0; line-height: 1.4; }
+.crow { min-height: var(--c-row); gap: 6px; }
+.colorrow { margin: 3px 0; gap: 6px; }
+.prow { gap: 6px; }
+.applyrow { margin: 6px 0 2px; }
+
+/* a labelled option = one line: label at the start, controls after it */
+.field { flex-direction: row; align-items: center; gap: 6px; margin: 3px 0; }
+.field > .flabel { flex: 0 0 40%; padding-inline-end: 2px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--c-fs); }
+.field > :not(.flabel) { flex: 1; min-width: 0; }
+.field:has(> textarea), .field:has(> .textarea) { flex-direction: column; align-items: stretch; }
+.field:has(> textarea) > .flabel, .field:has(> .textarea) > .flabel { flex: none; }
+.flabel { font-size: var(--c-fs); }
+
+/* slider: label | slider | value on one line */
+.slider { display: grid; grid-template-columns: 38% 1fr auto; align-items: center; gap: 6px; margin: 3px 0; }
+.slider .srow { display: contents; }
+.slider .srow > .flabel { grid-column: 1; grid-row: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slider input[type="range"] { grid-column: 2; grid-row: 1; margin: 0; height: 16px; min-width: 0; }
+.slider .sval { grid-column: 3; grid-row: 1; gap: 2px; }
+.sval i { font-size: 10.5px; }
+
+/* tool buttons */
+.subgrid { grid-template-columns: repeat(6, 1fr); gap: 3px; margin-top: 4px; }
+.subbtn { height: 28px; border-radius: 7px; }
+.grpbar { display: flex; align-items: center; gap: 3px; }
+.grpbar .grpbtn { flex: 1; height: 28px; }
+.grpbar .grpbtn.cur { border-color: var(--accent); background: var(--panel3); color: var(--accent); }
+.grpsep { width: 1px; align-self: stretch; background: var(--border); margin: 3px 2px; flex: none; }
+.swatch { height: 20px; border-radius: 5px; }
+.swatches { gap: 4px; }
+.emojigrid { margin: 4px 0; }
+.emo { font-size: 17px; }
+.fxbtn { padding: 4px 3px; font-size: 11px; }
+.tabbtn { padding: 4px 3px; font-size: 11.5px; }
+.tabsmall { margin: 3px 0 5px; }
+
+/* main buttons: a little smaller */
+#rail { width: 64px; padding: 4px; }
+.railbtn { padding: 6px 2px 5px; border-radius: 9px; }
+.rlabel { font-size: 10.5px; max-width: 58px; }
+#tabbar { height: 38px; padding: 3px 6px; }
+.tab { height: 28px; padding: 0 8px; gap: 6px; }
+.tabbtn-add, .miniact { width: 28px; height: 28px; }
+.mhead { padding-top: 7px; padding-bottom: 7px; font-size: 13.5px; }
+.mitem { padding-top: 5px; padding-bottom: 5px; font-size: 12.5px; }
+
+/* v1.6 compact: no section titles (a thin line separates sections); corners in one line */
+.psec > .ptitle:not(.foldhead):not(:has(button)) { display: none; }
+.psec { padding: 6px 0 7px; }
+.famrow { margin-top: 5px; }
+.cornrow { display: flex; gap: 3px; }
+.cornrow .numbox { width: 100%; min-width: 0; padding: 1px 2px; }
+.cornrow .numbox::-webkit-inner-spin-button { display: none; }
+
+/* connected tabs: the open tab takes the colour of the panel body and is joined to it */
+.ptabs { display: flex; gap: 2px; margin: 6px 0 0; padding: 0 4px; position: relative; z-index: 1; }
+.ptab { flex: 0 0 auto; min-width: 72px; height: 26px; padding: 0 14px; border: 1px solid var(--border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--panel2); color: var(--muted); cursor: pointer; font-size: 12px; margin-top: 3px; }
+.ptab:hover:not(.on) { background: var(--panel3); color: var(--text); }
+.ptab.on { background: var(--panel); color: var(--text); font-weight: 600; margin-top: 0; height: 29px; margin-bottom: -1px; border-top: 2px solid var(--accent); }
+.ptabpane { border: 1px solid var(--border); border-radius: 0 8px 8px 8px; padding: 2px 8px 6px; background: var(--panel); }
+[dir="rtl"] .ptabpane, :root[dir="rtl"] .ptabpane { border-radius: 8px 0 8px 8px; }

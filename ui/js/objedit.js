@@ -106,6 +106,9 @@
         add('lc', pp[3], (q, lx, ly, wx, wy, e) => both(q, ((ly - (q.y + q.h / 2)) / (q.h / 2)) * 100, e, 'lv'), (q) => Math.round(q.lv || 0) + '% / ' + Math.round(q.rv || 0) + '%', false, 'rv');
         add('rc', pp[1], (q, lx, ly, wx, wy, e) => both(q, ((ly - (q.y + q.h / 2)) / (q.h / 2)) * 100, e, 'rv'), (q) => Math.round(q.lv || 0) + '% / ' + Math.round(q.rv || 0) + '%', false, 'rv');
         add('tp', pp[0], (q, lx) => { q.tx = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100, -90, 90)); }, (q) => Math.round(q.tx || 0) + '%');
+      } else if (o.shape === 'tri') {
+        const pp = O.polyPoints(o);
+        add('tp', pp[0], (q, lx) => { q.tx = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100, -100, 100)); }, (q) => Math.round(q.tx || 0) + '%');
       } else if (o.shape === 'para') {
         const sk = o.skew == null ? 30 : o.skew;
         add('sk', [o.x + o.w / 2 + (sk / 100) * o.w / 2, o.y], (q, lx) => { q.skew = Math.round(clampN(((2 * (lx - (q.x + q.w / 2))) / q.w) * 100, -80, 80)); }, (q) => Math.round(q.skew) + '%');

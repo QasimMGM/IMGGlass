@@ -46,14 +46,25 @@
     ['carrow', 'curvedarrow', 'sub_carrow'], ['barrow', 'blockarrow', 'sub_barrow'], ['brace', 'brace', 'sub_brace'], ['mark', 'checkmark', 'sub_mark'],
     ['dim', 'dimension', 'sub_dim'], ['scale', 'scalebar', 'sub_scale'], ['lens', 'lens', 'sub_lens'], ['fx', 'blurfx', 'sub_fx'], ['spot', 'spotlight', 'sub_spot'],
     ['rect', 'rect', 'sub_rect'], ['ellipse', 'ellipse', 'sub_ellipse'], ['polygon', 'polygon', 'sub_polygon'], ['star', 'starshape', 'sub_star'],
-    ['trap', 'trapezoid', 'sub_trap'], ['para', 'parallelogram', 'sub_para'], ['rhomb', 'rhombus', 'sub_rhomb'],
+    ['tri', 'triangle', 'sub_tri'], ['trap', 'trapezoid', 'sub_trap'], ['para', 'parallelogram', 'sub_para'], ['rhomb', 'rhombus', 'sub_rhomb'],
     ['heart', 'heart', 'sub_heart'], ['plus', 'plus', 'sub_plus'], ['crescent', 'crescent', 'sub_crescent'], ['cloud', 'cloud', 'sub_cloud'], ['flower', 'flower', 'sub_flower'],
     ['arc', 'arc', 'sub_arc'], ['wave', 'wave', 'sub_wave'], ['spiral', 'spiral', 'sub_spiral'], ['polar', 'polargrid', 'sub_polar'], ['cog', 'cog', 'sub_cog'],
     ['grid', 'gridlines', 'sub_grid'], ['pbar', 'progress', 'sub_pbar'],
     ['emoji', 'emoji', 'sub_emoji'], ['badge', 'number', 'sub_badge'], ['mouse', 'mouseobj', 'sub_mouse'], ['qr', 'qrcode', 'sub_qr'],
   ];
+  // tool groups: [id, icon, [sub ids], title key]
+  const GROUPS = [
+    ['open', 'pen', ['pen', 'pencil', 'line', 'arrow', 'carrow', 'arc', 'spiral', 'wave', 'brace', 'mark'], 'grp_open'],
+    ['closed', 'rect', ['rect', 'ellipse', 'heart', 'plus', 'crescent', 'cloud', 'flower', 'cog', 'barrow'], 'grp_closed'],
+    ['measure', 'dimension', ['dim', 'scale', 'grid', 'polar', 'pbar'], 'grp_measure'],
+    ['fx', 'blurfx', ['lens', 'fx', 'spot'], 'grp_fx'],
+    ['symbols', 'emoji', ['emoji', 'badge', 'mouse', 'qr'], 'grp_symbols'],
+  ];
   // shapes that are polygons with a `shape` id
-  const POLY_SHAPES = ['trap', 'para', 'rhomb', 'heart', 'plus', 'crescent', 'flower', 'barrow'];
+  // the rectangle family: one button in the tool grid + a row of icons to choose the form
+  const FAMILY = ['rect', 'trap', 'para', 'rhomb', 'tri', 'polygon', 'star'];
+  const familyOf = (o) => (!o ? null : o.type === 'rect' ? 'rect' : o.type !== 'polygon' ? null : o.star ? 'star' : !o.shape ? 'polygon' : FAMILY.includes(o.shape) ? o.shape : null);
+  const POLY_SHAPES = ['tri', 'trap', 'para', 'rhomb', 'heart', 'plus', 'crescent', 'flower', 'barrow'];
 
   // defaults of the parameters of the newer tools; changes are remembered for the next shape of the session
   const PM = {
@@ -72,7 +83,7 @@
     const sub = draw.sub;
     const type = typeOf(sub);
     const o = base(type);
-    if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (sub === 'trap') { o.shape = 'trap'; o.top = draw.top; o.skew = draw.tskew; } if (sub === 'para') { o.shape = 'para'; o.skew = draw.pskew; } if (sub === 'rhomb') { o.shape = 'rhomb'; o.lv = draw.rlv; o.rv = draw.rrv; o.tx = draw.rtx; } }
+    if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (sub === 'trap') { o.shape = 'trap'; o.top = draw.top; o.skew = draw.tskew; } if (sub === 'para') { o.shape = 'para'; o.skew = draw.pskew; } if (sub === 'rhomb') { o.shape = 'rhomb'; o.lv = draw.rlv; o.rv = draw.rrv; o.tx = draw.rtx; } if (sub === 'tri') { o.shape = 'tri'; o.tx = draw.ttx || 0; } }
     if (type === 'polygon' && POLY_SHAPES.includes(sub)) { o.shape = sub; Object.assign(o, PM[sub] || {}); }
     if (sub === 'carrow') Object.assign(o, { bend: PM.carrow.bend / 100 });
     if (['brace', 'mark', 'scale', 'fx', 'spot', 'cloud', 'wave', 'grid', 'pbar'].includes(type)) Object.assign(o, PM[type]);
@@ -288,18 +299,41 @@
     return w;
   }
 
+  // change a rectangle-family object into another form (size, colours, stroke and shadow stay)
+  function convertShape(id) {
+    OE.mutate((q) => {
+      const cur = familyOf(q);
+      if (!cur || cur === id) return;
+      const r = q.type === 'rect' ? (q.radius || 0) : (q.crn || 0);
+      ['shape', 'rr', 'crn', 'ro', 'ri', 'top', 'skew', 'lv', 'rv', 'tx'].forEach((k) => { delete q[k]; });
+      if (id === 'rect') { q.type = 'rect'; q.radius = r; delete q.sides; delete q.star; delete q.inner; return; }
+      q.type = 'polygon'; delete q.radius;
+      q.sides = Math.max(3, draw.sides | 0 || 5); q.star = id === 'star'; q.inner = draw.inner;
+      if (id === 'star') q.ro = r; else if (id !== 'polygon') q.shape = id;
+      if (id === 'polygon') q.crn = r;
+      if (id === 'trap') { q.top = draw.top; q.skew = draw.tskew; }
+      if (id === 'para') q.skew = draw.pskew;
+      if (id === 'rhomb') { q.lv = draw.rlv; q.rv = draw.rrv; q.tx = draw.rtx; }
+      if (id === 'tri') { q.tx = draw.ttx || 0; q.crn = r; }
+      if (id === 'trap' || id === 'para' || id === 'rhomb') q.crn = r;
+    });
+    OE.commit('edit');
+  }
+
   function objOptions(o) {
     const wrap = h('div');
     const changeAll = (fn) => { OE.mutate(fn); OE.commit('edit'); };
     if (o.type === 'rect') wrap.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: o.radius, onInput: (v) => { draw.radius = v; OE.mutate((q) => { q.radius = v; delete q.rr; }); }, onChange: () => OE.commit('edit') }).el);
     if (o.type === 'rect') {
       const rv = o.rr || [o.radius || 0, o.radius || 0, o.radius || 0, o.radius || 0];
-      const fld = (i, key) => ui().num({ label: t(key), value: Math.round(rv[i]), min: 0, onChange: (v) => { OE.mutate((q) => { const b = q.rr ? q.rr.slice() : [q.radius || 0, q.radius || 0, q.radius || 0, q.radius || 0]; b[i] = Math.max(0, v); q.rr = b; }); OE.commit('edit'); } }).el;
-      wrap.appendChild(ui().fold('rr', t('rr_corners'), false, ui().row(fld(0, 'rr_tl'), fld(1, 'rr_tr')), ui().row(fld(3, 'rr_bl'), fld(2, 'rr_br')), h('div', { class: 'hint' }, t('rr_hint'))));
+      const fld = (i) => ui().num({ value: Math.round(rv[i]), min: 0, cls: 'corn', onChange: (v) => { OE.mutate((q) => { const b = q.rr ? q.rr.slice() : [q.radius || 0, q.radius || 0, q.radius || 0, q.radius || 0]; b[i] = Math.max(0, v); q.rr = b; }); OE.commit('edit'); } }).el;
+      wrap.appendChild(h('div', { class: 'field' }, h('span', { class: 'flabel' }, t('rr_corners')), h('div', { class: 'cornrow', title: t('rr_hint') }, fld(0), fld(1), fld(2), fld(3))));
     }
     if (o.type === 'polygon' && o.shape === 'trap') {
       wrap.appendChild(ui().slider({ label: t('trap_top'), min: 0, max: 100, value: Math.round(o.top * 100), unit: '%', onInput: (v) => { draw.top = v / 100; OE.mutate((q) => { q.top = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
       wrap.appendChild(ui().slider({ label: t('trap_skew'), min: -100, max: 100, value: Math.round(o.skew || 0), unit: '%', onInput: (v) => { draw.tskew = v; OE.mutate((q) => { q.skew = v; }); }, onChange: () => OE.commit('edit') }).el);
+    } else if (o.type === 'polygon' && o.shape === 'tri') {
+      wrap.appendChild(ui().slider({ label: t('tri_apex'), min: -100, max: 100, value: Math.round(o.tx || 0), unit: '%', onInput: (v) => { draw.ttx = v; OE.mutate((q) => { q.tx = v; }); }, onChange: () => OE.commit('edit') }).el);
     } else if (o.type === 'polygon' && o.shape === 'rhomb') {
       [['lv', 'rh_left', 'rlv'], ['rv', 'rh_right', 'rrv'], ['tx', 'rh_top', 'rtx']].forEach(([k, lab, mem]) => wrap.appendChild(ui().slider({ label: t(lab), min: -90, max: 90, value: Math.round(o[k] || 0), unit: '%', onInput: (v) => { draw[mem] = v; OE.mutate((q) => { q[k] = v; }); }, onChange: () => OE.commit('edit') }).el));
     } else if (o.type === 'polygon' && o.shape === 'para') {
@@ -395,18 +429,38 @@
     activate() { creating = null; pen.obj = null; },
     deactivate() { if (pen.obj) penFinish(false); creating = null; },
     panel(body) {
-      const grid = h('div', { class: 'subgrid' }, SUBS.map(([id, icon, title]) => h('button', {
-        type: 'button', class: 'subbtn' + (draw.sub === id ? ' on' : ''), title: t(title),
-        onclick: () => { if (pen.obj) penFinish(false); draw.sub = id; T.renderPanel(); },
-      }, ui().icon(icon, 20))));
-      body.appendChild(ui().section(t('shapes'), grid));
+      // tools are grouped (open lines / closed shapes / measuring / effects / symbols); 'select' stays a single button
+      const gOf = (id) => { if (FAMILY.includes(id)) return 'closed'; const g = GROUPS.find((x) => x[2].includes(id)); return g ? g[0] : null; };
+      let curG = draw.sub === 'select' ? (draw.grp || 'open') : (gOf(draw.sub) || draw.grp || 'open');
+      draw.grp = curG;
+      const pick = (id) => { if (pen.obj) penFinish(false); draw.sub = id; draw.tab = 'props'; T.renderPanel(); };
+      const iconOf = (id) => (SUBS.find((x) => x[0] === id) || [])[1];
+      const gbar = h('div', { class: 'grpbar' },
+        h('button', { type: 'button', class: 'subbtn grpbtn' + (draw.sub === 'select' ? ' on' : ''), title: t('sub_select'), onclick: () => pick('select') }, ui().icon('mouse', 18)),
+        h('span', { class: 'grpsep' }),
+        GROUPS.map(([gid, gicon, ids, gtitle]) => h('button', {
+          type: 'button', class: 'subbtn grpbtn' + (gid === curG ? ' cur' : ''), title: t(gtitle),
+          onclick: () => { draw.grp = gid; draw.tab = 'props'; T.renderPanel(); },
+        }, ui().icon(gicon, 18))));
+      const grp = GROUPS.find((x) => x[0] === curG);
+      const grid = h('div', { class: 'subgrid' }, grp[2].map((id) => h('button', {
+        type: 'button', class: 'subbtn' + ((id === 'rect' ? FAMILY.includes(draw.sub) : draw.sub === id) ? ' on' : ''), title: t(id === 'rect' ? 'sub_family' : 'sub_' + id),
+        onclick: () => pick(id === 'rect' && FAMILY.includes(draw.sub) ? draw.sub : id),
+      }, ui().icon(iconOf(id), 18))));
       const one = OE.single();
+      const fam = familyOf(one);
+      const famRow = (fam || FAMILY.includes(draw.sub)) ? h('div', { class: 'grpbar famrow' }, FAMILY.map((id) => h('button', {
+        type: 'button', class: 'subbtn grpbtn' + ((fam || draw.sub) === id ? ' on' : ''), title: t('sub_' + id),
+        onclick: () => { if (fam) convertShape(id); draw.sub = id; draw.tab = 'props'; T.renderPanel(); },
+      }, ui().icon(iconOf(id), 18)))) : null;
+      body.appendChild(ui().section(null, gbar, grid, famRow));
       const opts = h('div');
       if (one) opts.appendChild(objOptions(one));
       else {
         const s = draw.sub;
         if (s === 'rect') opts.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: draw.radius, onInput: (v) => { draw.radius = v; } }).el);
         if (s === 'trap') { opts.appendChild(ui().slider({ label: t('trap_top'), min: 0, max: 100, value: Math.round(draw.top * 100), unit: '%', onInput: (v) => { draw.top = v / 100; } }).el); opts.appendChild(ui().slider({ label: t('trap_skew'), min: -100, max: 100, value: draw.tskew, unit: '%', onInput: (v) => { draw.tskew = v; } }).el); }
+        if (s === 'tri') opts.appendChild(ui().slider({ label: t('tri_apex'), min: -100, max: 100, value: draw.ttx || 0, unit: '%', onInput: (v) => { draw.ttx = v; } }).el);
         if (s === 'rhomb') [['rlv', 'rh_left'], ['rrv', 'rh_right'], ['rtx', 'rh_top']].forEach(([mem, lab]) => opts.appendChild(ui().slider({ label: t(lab), min: -90, max: 90, value: draw[mem], unit: '%', onInput: (v) => { draw[mem] = v; } }).el));
         if (s === 'para') opts.appendChild(ui().slider({ label: t('trap_skew'), min: -80, max: 80, value: draw.pskew, unit: '%', onInput: (v) => { draw.pskew = v; } }).el);
         if (s === 'polygon' || s === 'star') opts.appendChild(ui().slider({ label: t('sides'), min: 3, max: 16, value: Math.max(draw.sides, 3), onInput: (v) => { draw.sides = v; } }).el);
@@ -434,10 +488,18 @@
         if (s === 'pen') { opts.appendChild(ui().check({ label: t('pen_fill'), value: draw.penFill, onChange: (v) => { draw.penFill = v; } }).el); opts.appendChild(h('div', { class: 'hint' }, t('pen_hint'))); }
         if (s === 'select') opts.appendChild(h('div', { class: 'hint' }, t('select_obj_hint')));
       }
-      if (opts.childNodes.length) body.appendChild(ui().section(t('options'), opts));
-      if (draw.sub !== 'emoji' && one?.type !== 'emoji') body.appendChild(OE.stylePanel({ noFill: one ? (LINEISH.includes(one.type) && one.type !== 'pen') : LINEISH.includes(typeOf(draw.sub)), noDash: false }));
-      body.appendChild(OE.transformPanel());
-      body.appendChild(OE.arrangePanel({ merge: true }));
+      // two connected tabs: properties (options, look, size) and arrange (turn, flip, order, align, merge ...)
+      const propsPane = h('div', { class: 'ptabpane' }), arrPane = h('div', { class: 'ptabpane' });
+      if (opts.childNodes.length) propsPane.appendChild(ui().section(t('options'), opts));
+      if (draw.sub !== 'emoji' && one?.type !== 'emoji') propsPane.appendChild(OE.stylePanel({ noFill: one ? (LINEISH.includes(one.type) && one.type !== 'pen') : LINEISH.includes(typeOf(draw.sub)), noDash: false }));
+      propsPane.appendChild(OE.transformPanel());
+      const arr = OE.arrangePanel({ merge: true });
+      arrPane.appendChild(arr.childNodes.length ? arr : h('div', { class: 'hint pad' }, t('select_obj_hint')));
+      const tabNow = draw.tab === 'arrange' ? 'arrange' : 'props';
+      const tabBtn = (id, key) => h('button', { type: 'button', class: 'ptab' + (tabNow === id ? ' on' : ''), onclick: () => { draw.tab = id; T.renderPanel(); } }, t(key));
+      propsPane.hidden = tabNow !== 'props'; arrPane.hidden = tabNow !== 'arrange';
+      body.appendChild(h('div', { class: 'ptabs' }, tabBtn('props', 'tab_props'), tabBtn('arrange', 'tab_arrange')));
+      body.appendChild(propsPane); body.appendChild(arrPane);
     },
     refresh() { T.renderPanel(); },
     pointerDown(pt, e) {

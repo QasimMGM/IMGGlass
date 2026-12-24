@@ -102,6 +102,7 @@
     gridlines: '<rect x="4" y="4" width="16" height="16"/><path d="M4 9.300h16M4 14.700h16M9.300 4v16M14.700 4v16"/>',
     progress: '<rect x="3" y="9" width="18" height="6" rx="3"/><rect x="3" y="9" width="11" height="6" rx="3" fill="currentColor"/>',
     rhombus: '<path d="M12 3l8.5 9-8.5 9-8.5-9z"/>',
+    triangle: '<path d="M12 4l9 16H3z"/>',
     polygon: '<path d="M12 3l8.5 6.2-3.2 10H6.7l-3.2-10z"/>',
     starshape: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
     pen: '<path d="M5.5 16.5C5.5 11 8.5 7.5 12 7.5s6.5 3.5 6.5 9"/><path d="M2.5 8h6M15.5 8h6"/><rect x="9.8" y="5.3" width="4.4" height="4.4" rx="1.1" fill="currentColor"/><rect x="3.4" y="16.4" width="4.2" height="4.2" rx="1"/><rect x="16.4" y="16.4" width="4.2" height="4.2" rx="1"/>',
