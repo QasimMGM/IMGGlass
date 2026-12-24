@@ -59,7 +59,7 @@
   const PM = {
     carrow: { bend: 35 }, barrow: { bw: 50, hl: 45, dbl: false }, brace: { style: 'curly' }, mark: { kind: 'check', ring: false },
     scale: { segs: 4 }, fx: { mode: 'blur', amt: 12, shape: 'rect' }, spot: { dim: 65, shape: 'rect', feather: 0 },
-    plus: { th: 34 }, crescent: { cut: 40, ir: 85 }, cloud: { bumps: 8, pf: 18 }, flower: { n: 8, dep: 45 },
+    plus: { thv: 34, thh: 34 }, crescent: { cut: 40, ir: 85 }, cloud: { bumps: 8, pf: 18 }, flower: { n: 8, dep: 45 },
     wave: { per: 3, style: 'wave' }, grid: { cols: 4, rows: 4 }, pbar: { val: 65, round: true, txt: true },
   };
   const DEFSIZE = { barrow: [240, 120], brace: [50, 200], mark: [100, 100], scale: [300, 24], fx: [240, 140], spot: [260, 180], heart: [160, 150], plus: [140, 140], crescent: [140, 160], cloud: [240, 160], flower: [160, 160], wave: [300, 60], grid: [240, 240], pbar: [300, 32], cog: [160, 160], spiral: [160, 160], polar: [160, 160] };
@@ -254,7 +254,7 @@
     scale: [{ k: 'unit', label: 'dim_unit', sel: [['px', 'px'], ['mm', 'mm'], ['cm', 'cm'], ['in', 'in'], ['custom', 'dim_custom']], raw: true }, { k: 'dec', label: 'dim_dec', min: 0, max: 3 }, { k: 'fs', label: 'dim_fs', min: 8, max: 120, unit: 'px' }, { k: 'segs', label: 'scale_segs', min: 1, max: 12 }],
     fx: [{ k: 'mode', label: 'fx_mode', sel: [['blur', 'fx_blur'], ['pixel', 'fx_pixel'], ['black', 'fx_black']] }, { k: 'amt', label: 'fx_amt', min: 2, max: 80 }, { k: 'shape', label: 'fx_shape', sel: SHAPE_OPTS }],
     spot: [{ k: 'dim', label: 'spot_dim', min: 5, max: 100, unit: '%' }, { k: 'feather', label: 'spot_feather', min: 0, max: 80, unit: 'px' }, { k: 'shape', label: 'fx_shape', sel: SHAPE_OPTS }],
-    plus: [{ k: 'th', label: 'plus_th', min: 10, max: 90, unit: '%' }],
+    plus: [{ k: 'thv', label: 'plus_thv', min: 10, max: 90, unit: '%' }, { k: 'thh', label: 'plus_thh', min: 10, max: 90, unit: '%' }],
     crescent: [{ k: 'cut', label: 'cres_cut', min: 5, max: 95, unit: '%' }, { k: 'ir', label: 'cres_ir', min: 50, max: 100, unit: '%' }],
     cloud: [{ k: 'bumps', label: 'cloud_bumps', min: 4, max: 20 }, { k: 'pf', label: 'cloud_pf', min: 5, max: 45, unit: '%' }],
     flower: [{ k: 'n', label: 'flower_n', min: 3, max: 20 }, { k: 'dep', label: 'flower_dep', min: 5, max: 95, unit: '%' }],
@@ -309,9 +309,15 @@
       if (o.star) wrap.appendChild(ui().slider({ label: t('inner_radius'), min: 10, max: 90, value: Math.round(o.inner * 100), unit: '%', onInput: (v) => { draw.inner = v / 100; OE.mutate((q) => { q.inner = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
     }
     if (o.type === 'pen') wrap.appendChild(h('div', { class: 'hint' }, t('pen_edit_hint')));
+    if (o.type === 'polygon' && O.roundable(o)) {
+      if (o.star) {
+        wrap.appendChild(ui().slider({ label: t('rr_outer'), min: 0, max: 200, value: Math.round(o.ro || 0), onInput: (v) => OE.mutate((q) => { q.ro = v; }), onChange: () => OE.commit('edit') }).el);
+        wrap.appendChild(ui().slider({ label: t('rr_inner'), min: 0, max: 200, value: Math.round(o.ri || 0), onInput: (v) => OE.mutate((q) => { q.ri = v; }), onChange: () => OE.commit('edit') }).el);
+      } else wrap.appendChild(ui().slider({ label: t('corner_radius'), min: 0, max: 200, value: Math.round(o.crn || 0), onInput: (v) => OE.mutate((q) => { q.crn = v; delete q.rr; }), onChange: () => OE.commit('edit') }).el);
+    }
     const sk = memKey(o);
     if (SPECS[sk] && !(o.type === 'arrow' && o.dim)) {
-      wrap.appendChild(specOptions(sk, (k) => (k === 'bend' ? (o.bend || 0) : o[k]), (k, v) => {
+      wrap.appendChild(specOptions(sk, (k) => (k === 'bend' ? (o.bend || 0) : (o[k] == null && (k === 'thv' || k === 'thh') ? (o.th == null ? 34 : o.th) : o[k])), (k, v) => {
         if (PM[sk]) PM[sk][k] = k === 'bend' ? Math.round(v * 100) : v;
         OE.mutate((q) => { q[k] = v; });
       }, () => OE.commit('edit')));

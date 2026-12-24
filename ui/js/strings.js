@@ -1068,4 +1068,8 @@ PV.i18n.add({
   "rr_bl": ["أسفل يسار", "Bottom left"],
   "rr_br": ["أسفل يمين", "Bottom right"],
   "rr_hint": ["المقابض الخضراء: السحب يقوّس الأركان الأربعة. Shift + نقر على مقبض أو أكثر يحدد الأركان التي تتحرك وحدها.", "Green handles: dragging rounds all four corners. Shift+click one or more handles to move only those corners."],
+  "plus_thv": ["سماكة الذراع العمودي", "Vertical arm thickness"],
+  "plus_thh": ["سماكة الذراع الأفقي", "Horizontal arm thickness"],
+  "rr_outer": ["استدارة الرؤوس الخارجية", "Outer point rounding"],
+  "rr_inner": ["استدارة الزوايا الداخلية", "Inner corner rounding"],
 });

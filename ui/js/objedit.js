@@ -68,6 +68,9 @@
     const edge = (deg, f) => [cx + Math.cos((deg * Math.PI) / 180) * rx * f, cy + Math.sin((deg * Math.PI) / 180) * ry * f];
     const norm = (lx, ly) => [(lx - cx) / rx, (ly - cy) / ry];
     const add = (id, pos, drag, text, world, fam) => out.push({ id, pos, drag, text, world, fam });
+    // count handle (green diamond below / beside the shape): drag sideways, one step per ~20 px
+    const addCnt = (id, pos, key, min, max) => out.push({ id, pos, drag: null, text: (q) => String(Math.round(q[key])), cnt: { key, min, max } });
+    const by = o.y + o.h + 22 / z;
     const t = o.type;
     if (t === 'rect') {
       const off = 16 / z, rv = o.rr || [o.radius || 0, o.radius || 0, o.radius || 0, o.radius || 0], mr = Math.min(o.w, o.h) / 2;
@@ -148,6 +151,36 @@
         if (!(e && e.shiftKey)) q.hwr = Math.round(clampN(perp / hl, 0.1, 1.5) * 100) / 100;
       }, (q) => '×' + (q.hsc || 1).toFixed(2) + ' / ' + (q.hwr || (filled ? 0.45 : 0.5)).toFixed(2));
     }
+    // rounding of the corners of polygon-like shapes
+    if (t === 'polygon' && O.roundable(o)) {
+      const pp = O.polyPoints(o), n = pp.length, off = 16 / z;
+      const mx = pp.reduce((a, p) => a + p[0], 0) / n, my = pp.reduce((a, p) => a + p[1], 0) / n;
+      const inward = (i) => { const dx = mx - pp[i][0], dy = my - pp[i][1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+      const rad0 = O.cornerRadii(o, n);
+      const radOf = (q, i, id) => (q.star ? Math.round(i % 2 ? q.ri || 0 : q.ro || 0) : Math.round(q.rr ? q.rr[i] : q.crn || 0));
+      const mk = (id, i, set, fam) => {
+        const u = inward(i), r = rad0[i] || 0;
+        add(id, [pp[i][0] + u[0] * (off + r), pp[i][1] + u[1] * (off + r)], (q, lx, ly) => {
+          const p2 = O.polyPoints(q), m2x = p2.reduce((a, p) => a + p[0], 0) / p2.length, m2y = p2.reduce((a, p) => a + p[1], 0) / p2.length;
+          const dx = m2x - p2[i][0], dy = m2y - p2[i][1], l = Math.hypot(dx, dy) || 1;
+          set(q, Math.round(clampN(((lx - p2[i][0]) * dx + (ly - p2[i][1]) * dy) / l - off, 0, 300)));
+        }, (q) => radOf(q, i, id) + ' px', false, fam);
+      };
+      if (o.star) { mk('rro', 0, (q, r) => { q.ro = r; }); mk('rri', 1, (q, r) => { q.ri = r; }); }
+      else if (n === 4 && o.shape) for (let i = 0; i < 4; i++) mk('rad' + i, i, (q, r) => {
+        if (inSelH(q, 'rad' + i)) { const b = q.rr ? q.rr.slice() : new Array(4).fill(q.crn || 0); b[i] = r; q.rr = b; } else { q.crn = r; delete q.rr; }
+      }, 'rad');
+      else mk('rro', 0, (q, r) => { q.crn = r; });
+    }
+    // count handles
+    if (t === 'polygon' && !o.shape) addCnt('cnt', [cx, by], 'sides', 3, 40);
+    if (t === 'polygon' && o.shape === 'flower') addCnt('cnt', [cx, by], 'n', 3, 24);
+    if (t === 'cloud') addCnt('cnt', [cx, by], 'bumps', 4, 24);
+    if (t === 'wave') addCnt('cnt', [cx, by], 'per', 1, 30);
+    if (t === 'spiral') addCnt('cnt', [cx, by], 'turns', 1, 30);
+    if (t === 'cog') addCnt('cnt', [cx, by], 'teeth', 3, 80);
+    if (t === 'polar') { addCnt('cntr', [cx - 14 / z, by], 'rings', 1, 40); addCnt('cnts', [cx + 14 / z, by], 'spokes', 0, 72); }
+    if (t === 'grid') { addCnt('cntc', [cx, by], 'cols', 1, 40); addCnt('cntr', [o.x + o.w + 22 / z, cy], 'rows', 1, 40); }
     if (t === 'table') {
       const E = O.colEdges(o);
       for (let c = 1; c < o.cols; c++) {
@@ -185,8 +218,9 @@
       }, (q) => Math.round((q.bend || 0) * 100) + '% / ' + Math.round((q.bsk || 0) * 100) + '%');
     }
     if (t === 'polygon' && o.shape === 'plus') {
-      const th = clampN((o.th == null ? 34 : o.th) / 100, 0.1, 0.9);
-      add('th', [cx + (o.w * th) / 2, o.y], (q, lx) => { q.th = Math.round(clampN((2 * (lx - (q.x + q.w / 2)) / q.w) * 100, 10, 90)); }, (q) => Math.round(q.th) + '%');
+      const tvv = clampN((o.thv == null ? (o.th == null ? 34 : o.th) : o.thv) / 100, 0.1, 0.9), thh2 = clampN((o.thh == null ? (o.th == null ? 34 : o.th) : o.thh) / 100, 0.1, 0.9);
+      add('thv', [cx + (o.w * tvv) / 2, o.y], (q, lx) => { q.thv = Math.round(clampN((2 * (lx - (q.x + q.w / 2)) / q.w) * 100, 10, 90)); }, (q) => Math.round(q.thv == null ? (q.th == null ? 34 : q.th) : q.thv) + '%');
+      add('thh', [o.x + o.w, cy + (o.h * thh2) / 2], (q, lx, ly) => { q.thh = Math.round(clampN((2 * (ly - (q.y + q.h / 2)) / q.h) * 100, 10, 90)); }, (q) => Math.round(q.thh == null ? (q.th == null ? 34 : q.th) : q.thh) + '%');
     }
     if (t === 'polygon' && o.shape === 'barrow') {
       const bw = clampN((o.bw == null ? 50 : o.bw) / 100, 0.1, 0.95), hl = clampN((o.hl == null ? 45 : o.hl) / 100, 0.1, 0.8);
@@ -241,7 +275,7 @@
       const q = O.armPts(o, arm);
       [['a', q.a], ['b', q.b], ['t', q.t]].forEach(([k, p]) => { const w = O.apply(m, p[0], p[1]); pts['arm' + i + k] = { x: w[0], y: w[1], cur: 'crosshair', arm: true }; });
     });
-    ghandles(o, z).forEach((g) => { const w = g.world ? g.pos : O.apply(m, g.pos[0], g.pos[1]); pts['g_' + g.id] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, gh: g.id, fam: g.fam }; });
+    ghandles(o, z).forEach((g) => { const w = g.world ? g.pos : O.apply(m, g.pos[0], g.pos[1]); pts['g_' + g.id] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, gh: g.id, fam: g.fam, cnt: !!g.cnt }; });
     if ((o.type === 'arrow' || o.type === 'line') && o.pts.length <= 3) o.pts.forEach((p, i) => { const w = O.apply(m, o.x + p[0], o.y + p[1]); pts['dp' + i] = { x: w[0], y: w[1], cur: 'crosshair', lens: true, dpi: i }; });
     if (o.type === 'pen' && o.anchors) {
       o.anchors.forEach((a, i) => { const w = O.apply(m, o.x + a.x, o.y + a.y); pts['pa' + i] = { x: w[0], y: w[1], cur: 'move', lens: true, pen: 'a', pi: i }; });
@@ -455,7 +489,11 @@
             OE.hsel = keep.length ? { id: one.id, ids: keep } : null; OE.drag = null; PV.viewer.requestRender(); return true;
           }
           if (cur.includes(hid)) { const hp0 = handlePoints(one, z); OE.drag = { kind: 'gh', id: one.id, m0, hid, multi: cur, start: pt, hp0: Object.fromEntries(cur.map((id) => [id, [hp0['g_' + id].x, hp0['g_' + id].y]])) }; }
-          else { OE.hsel = null; OE.drag = { kind: 'gh', id: one.id, m0, hid }; }
+          else {
+            OE.hsel = null; OE.drag = { kind: 'gh', id: one.id, m0, hid };
+            const g0 = ghandles(one, z).find((x) => x.id === hid);
+            if (g0 && g0.cnt) Object.assign(OE.drag, { v0: one[g0.cnt.key], sx: pt.x });
+          }
         }
         else if (hh.p.dpi != null) OE.drag = { kind: 'dimpt', id: one.id, m0, i: hh.p.dpi };
         else if (hh.p.lens) OE.drag = { kind: 'lenssrc', id: one.id, m0 };
@@ -559,6 +597,13 @@
       }
       const g = ghandles(o, d.zoom).find((x) => x.id === dr.hid);
       if (!g) return;
+      if (g.cnt) {
+        o[g.cnt.key] = clampN(Math.round(dr.v0) + Math.round(((pt.x - dr.sx) * d.zoom) / 20), g.cnt.min, g.cnt.max);
+        O.sync(o);
+        OE.hint = { x: pt.x, y: pt.y, text: g.text(o) };
+        PV.viewer.requestRender();
+        return;
+      }
       const [lx, ly] = O.apply(O.invert(dr.m0), pt.x, pt.y);
       g.drag(o, lx, ly, pt.x, pt.y, e, d.zoom);
       O.sync(o);
@@ -802,6 +847,7 @@
       }
       Object.keys(hp).filter((k) => hp[k].arm || hp[k].lens).forEach((k) => {
         const p = hp[k];
+        if (p.cnt) { ctx.fillStyle = '#2ecc40'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5 * px; ctx.beginPath(); ctx.moveTo(p.x, p.y - 7 * px); ctx.lineTo(p.x + 7 * px, p.y); ctx.lineTo(p.x, p.y + 7 * px); ctx.lineTo(p.x - 7 * px, p.y); ctx.closePath(); ctx.fill(); ctx.stroke(); return; }
         if (p.gh && inSelH(o, p.gh)) { ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2ecc40'; ctx.lineWidth = 2 * px; ctx.beginPath(); ctx.arc(p.x, p.y, 5.5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); return; }
         if (p.pen === 'a') { const on = OE.penSel && OE.penSel.id === o.id && OE.penSel.set.includes(p.pi), sm = O.penSmooth(o.anchors[p.pi]); ctx.fillStyle = on ? '#ffffff' : '#2ecc40'; ctx.strokeStyle = '#2ecc40'; ctx.lineWidth = 1.5 * px; ctx.beginPath(); if (sm) ctx.arc(p.x, p.y, 5 * px, 0, Math.PI * 2); else ctx.rect(p.x - 4.5 * px, p.y - 4.5 * px, 9 * px, 9 * px); ctx.fill(); ctx.stroke(); return; }
         ctx.fillStyle = '#2ecc40'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5 * px;

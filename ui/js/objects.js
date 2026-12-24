@@ -271,7 +271,7 @@
       return fitTo(pts, o);
     }
     if (o.shape === 'plus') {
-      const th = Math.max(0.1, Math.min(0.9, (o.th == null ? 34 : o.th) / 100)), aw = o.w * th, ah = o.h * th;
+      const tv = Math.max(0.1, Math.min(0.9, (o.thv == null ? (o.th == null ? 34 : o.th) : o.thv) / 100)), thh = Math.max(0.1, Math.min(0.9, (o.thh == null ? (o.th == null ? 34 : o.th) : o.thh) / 100)), aw = o.w * tv, ah = o.h * thh;
       const x = o.x, y = o.y, X = o.x + o.w, Y = o.y + o.h, l = cx - aw / 2, r = cx + aw / 2, t = cy - ah / 2, b = cy + ah / 2;
       return [[l, y], [r, y], [r, t], [X, t], [X, b], [r, b], [r, Y], [l, Y], [l, b], [x, b], [x, t], [l, t]];
     }
@@ -312,6 +312,32 @@
   }
 
   O.polyPoints = polyPoints;
+  const ROUNDABLE = (o) => !o.shape || o.shape === 'trap' || o.shape === 'para' || o.shape === 'rhomb';
+  O.roundable = ROUNDABLE;
+  // radius of every corner of a polygon-like shape (own radii for the 4-corner shapes, outer/inner for stars, one for the rest)
+  O.cornerRadii = (o, n) => {
+    if (o.shape === 'trap' || o.shape === 'para' || o.shape === 'rhomb') return o.rr ? o.rr : new Array(n).fill(o.crn || 0);
+    if (o.star) return Array.from({ length: n }, (_, i) => (i % 2 ? o.ri : o.ro) || 0);
+    return new Array(n).fill(o.crn || 0);
+  };
+  function roundedPath(ctx, pts, rad) {
+    const n = pts.length;
+    const rs = pts.map((v, i) => {
+      const r = rad[i] || 0;
+      if (r <= 0) return 0;
+      const p = pts[(i + n - 1) % n], q = pts[(i + 1) % n];
+      const ax = p[0] - v[0], ay = p[1] - v[1], bx = q[0] - v[0], by = q[1] - v[1];
+      const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      if (!la || !lb) return 0;
+      const th = Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))), tn = Math.tan(th / 2);
+      return tn < 1e-6 ? 0 : Math.min(r, (Math.min(la, lb) / 2) * tn);
+    });
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const m0 = mid(pts[n - 1], pts[0]);
+    ctx.moveTo(m0[0], m0[1]);
+    pts.forEach((v, i) => { const m = mid(v, pts[(i + 1) % n]); ctx.arcTo(v[0], v[1], m[0], m[1], rs[i]); });
+    ctx.closePath();
+  }
 
   function penPath(ctx, o) {
     const a = o.anchors;
@@ -982,7 +1008,10 @@
       }
       case 'polygon': {
         const pts = polyPoints(o);
-        ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
+        ctx.beginPath();
+        const rad = ROUNDABLE(o) ? O.cornerRadii(o, pts.length) : null;
+        if (rad && rad.some((r) => r > 0)) roundedPath(ctx, pts, rad);
+        else { pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }
         finish(ctx, o);
         break;
       }
