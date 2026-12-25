@@ -793,15 +793,18 @@
     },
     panel(body) {
       const d = doc();
-      body.appendChild(h('div', { class: 'tabsmall' }, TABS.map(([id, key]) => h('button', {
+      const TICON = { bg: 'image', ocr: 'text', doc: 'document', color: 'palette', fix: 'heal', cmp: 'compare' };
+      body.appendChild(h('div', { class: 'tabsmall modetabs' }, TABS.map(([id, key]) => h('button', {
         type: 'button', class: 'tabbtn' + (ai.tab === id ? ' on' : ''), onclick: () => { endPreview(); ai.tab = id; T.renderPanel(); PV.viewer.requestRender(); },
-      }, t(key)))));
-      if (ai.tab === 'bg') bgPanel(body, d);
-      else if (ai.tab === 'ocr') ocrPanel(body, d);
-      else if (ai.tab === 'doc') docPanel(body, d);
-      else if (ai.tab === 'color') colorPanel(body, d);
-      else if (ai.tab === 'fix') fixPanel(body, d);
-      else comparePanel(body);
+      }, ui().icon(TICON[id], 18), h('span', { class: 'lfull' }, t(key)), id === 'ocr' ? h('span', { class: 'lshort' }, t('ai_ocr_s')) : null))));
+      const inner = h('div', { class: 'secbody' });
+      body.appendChild(inner);
+      if (ai.tab === 'bg') bgPanel(inner, d);
+      else if (ai.tab === 'ocr') ocrPanel(inner, d);
+      else if (ai.tab === 'doc') docPanel(inner, d);
+      else if (ai.tab === 'color') colorPanel(inner, d);
+      else if (ai.tab === 'fix') fixPanel(inner, d);
+      else comparePanel(inner);
     },
     pointerDown(pt, e) {
       const d = doc();

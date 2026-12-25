@@ -640,6 +640,8 @@
 
   // ======================= language / theme / labels =======================
   A.applyTheme = () => { document.documentElement.dataset.theme = S.data.theme; };
+  // interface style: 'tabs' (folder tabs joined to the panel) or 'flat' (plain buttons); switches live
+  A.applyUiStyle = () => { const a = document.getElementById('app'); if (a) a.classList.toggle('tabstyle', S.data.uiStyle !== 'flat'); };
   A.applyLabels = () => {
     const c = $('app').classList;
     c.toggle('nolbl-menu', !S.data.labelsMenu); c.toggle('nolbl-rail', !S.data.labelsRail);
@@ -714,6 +716,7 @@
     S.load(); S.loadFavs();
     PV.i18n.setLang(S.data.lang);
     A.applyTheme();
+    A.applyUiStyle();
     A.applyLabels();
     PV.tools.initGrips();
     PV.viewer.init($('cv'));

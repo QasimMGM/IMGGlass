@@ -642,3 +642,101 @@ input[type="checkbox"] { width: 14px; height: 14px; }
 .crow .check { flex: 0 1 auto; }
 label.flabel { cursor: pointer; }
 
+/* ===================== interface style "tabs": folder tabs joined to the panel (Settings > interface style); the flat style above is untouched ===================== */
+#app.tabstyle .ptabs { display: flex; flex-wrap: nowrap; gap: 2px; margin: 6px 0 0; padding: 0 4px; position: relative; z-index: 1; }
+#app.tabstyle .ptab { flex: 0 0 auto; min-width: 72px; height: 26px; padding: 0 14px; border: 1px solid var(--border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--panel2); color: var(--muted); cursor: pointer; font-size: 12px; margin-top: 3px; }
+#app.tabstyle .ptab:hover:not(.on) { background: var(--panel3); color: var(--text); }
+#app.tabstyle .ptab.on { background: var(--panel); color: var(--text); font-weight: 600; margin-top: 0; height: 29px; margin-bottom: -1px; border-top: 2px solid var(--accent); }
+#app.tabstyle .ptabpane { border: 1px solid var(--border); border-radius: 0 8px 8px 8px; padding: 2px 8px 6px; background: var(--panel); }
+#app.tabstyle .gtabs { display: flex; gap: 1px; padding: 0 2px; position: relative; z-index: 1;  margin-bottom: 0; }
+[dir="rtl"] #app.tabstyle .ptabpane, :root[dir="rtl"] #app.tabstyle .ptabpane { border-radius: 8px 0 8px 8px; }
+#app.tabstyle .ptab { min-width: 60px; padding: 0 8px; }
+#app.tabstyle .gtab { flex: 1; min-width: 0; height: 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 0; margin-top: 3px; border: 1px solid var(--border); border-bottom: 0; border-radius: 7px 7px 0 0; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 9.5px; line-height: 1.05; }
+#app.tabstyle .gtab span { max-width: 100%; white-space: nowrap; }
+#app.tabstyle .gtab:hover:not(.on) { color: var(--text); background: var(--panel3); }
+#app.tabstyle .gtab.on { background: var(--panel2); color: var(--accent); margin-top: 0; height: 41px; margin-bottom: -1px; border-top: 2px solid var(--accent); font-weight: 600; }
+#app.tabstyle .toolbox { border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); padding: 5px; }
+#app.tabstyle .toolbox .subgrid { margin-top: 0; }
+#app.tabstyle .toolbox .subbtn { background: var(--panel); height: 26px; }
+#app.tabstyle .toolbox .subbtn.on { background: var(--accent); }
+#app.tabstyle .ptabs .ptab { flex: 1 1 auto; min-width: 0; padding: 0 5px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== interface style "tab": the main tools are folder tabs joined to the tool panel ===== */
+#app.tabstyle { gap: 8px; }
+#app.tabstyle #toolpanel { margin-inline-end: -8px; border-start-end-radius: 0; border-end-end-radius: 0; }
+#app.tabstyle #rail { background: transparent; border: 0; padding: 14px 0 6px; gap: 4px; width: 66px; overflow: visible; }
+#app.tabstyle .railbtn { position: relative; width: calc(100% - 6px); background: var(--panel2); border: 1px solid var(--border); border-inline-start: 0; border-start-start-radius: 0; border-end-start-radius: 0; border-start-end-radius: 10px; border-end-end-radius: 10px; color: var(--muted); padding: 7px 2px 6px; }
+#app.tabstyle .railbtn:hover:not(.on) { background: var(--panel3); color: var(--text); }
+/* the chosen tool is joined to the panel on its inner side (inline-start) and carries the bar on its outer side */
+#app.tabstyle .railbtn.on { background: var(--panel); color: var(--text); z-index: 3; width: calc(100% + 2px); margin-inline-start: -2px; padding-inline-start: 4px; border-inline-end: 3px solid var(--accent); }
+#app.tabstyle .railbtn.on .rlabel { font-weight: 700; }
+/* section buttons (shape / text / image) are tabs of the panel body: the chosen one opens into it */
+#app.tabstyle .secbar { gap: 3px; border-bottom: 1px solid var(--border); padding-bottom: 0; margin-bottom: 6px; }
+#app.tabstyle #toolpanel .subbtn.secbtn { border-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0; margin-top: 3px; height: 38px; }
+#app.tabstyle #toolpanel .subbtn.secbtn.on { background: var(--panel); border-color: var(--border); border-bottom: 0; margin-top: 0; height: 41px; margin-bottom: -1px; box-shadow: inset 0 3px 0 var(--accent); }
+/* "tab" style, one rule for everything:
+   tools (inactive) = dim box; chosen tool = clearer surface + accent icon + accent bar; buttons = clear border + surface; toggled button = accent icon */
+#app.tabstyle { --lift: color-mix(in srgb, var(--text) 13%, var(--panel2)); --bline: color-mix(in srgb, var(--text) 30%, var(--border)); }
+/* tools: unchosen = dim; chosen = clear surface, accent icon (words stay plain), accent bar on the edge away from the panel content */
+#app.tabstyle #toolpanel .subbtn, #app.tabstyle #toolpanel .toolbox .subbtn { background: var(--panel2); color: var(--muted); border-color: var(--border); box-shadow: none; }
+#app.tabstyle #toolpanel .subbtn:hover:not(.on) { color: var(--text); }
+#app.tabstyle #toolpanel .subbtn.on, #app.tabstyle #toolpanel .toolbox .subbtn.on { background: var(--lift); color: var(--text); border-color: var(--bline); box-shadow: inset 0 3px 0 var(--accent); font-weight: 600; }
+#app.tabstyle #toolpanel .subbtn.on svg { color: var(--accent); }
+#app.tabstyle #toolpanel .gtab.on { color: var(--text); }
+#app.tabstyle #toolpanel .gtab.on svg { color: var(--accent); }
+#app.tabstyle #toolpanel .gtab:not(.on) svg { opacity: .8; }
+#app.tabstyle #toolpanel .ptab.on { color: var(--text); font-weight: 700; }
+#app.tabstyle #toolpanel .btn, #app.tabstyle #toolpanel .btn.primary, #app.tabstyle #toolpanel .segbtn { background: var(--panel3); color: var(--text); border: 1px solid var(--bline); }
+#app.tabstyle #toolpanel .btn:hover:not(:disabled), #app.tabstyle #toolpanel .btn.primary:hover:not(:disabled) { background: var(--lift); }
+#app.tabstyle #toolpanel .btn.on, #app.tabstyle #toolpanel .segbtn.on { background: var(--panel3); color: var(--text); border-color: var(--bline); box-shadow: none; }
+#app.tabstyle #toolpanel .btn.on svg, #app.tabstyle #toolpanel .segbtn.on svg { color: var(--accent); }
+#app.tabstyle .railbtn.on svg { color: var(--accent); }
+
+/* the chosen tab must really reach over the line below it (the row is as tall as the unchosen tabs, so it needs one pixel more) */
+#app.tabstyle .secbar { position: relative; z-index: 1; }
+#app.tabstyle #toolpanel .subbtn.secbtn.on { height: 42px; }
+#app.tabstyle .gtab.on { height: 42px; }
+#app.tabstyle .ptab.on { height: 30px; }
+
+/* all tab rows share the exact edges of the box under them */
+#app.tabstyle .gtabs, #app.tabstyle .ptabs { padding-inline: 0; }
+#app.tabstyle .toolbox { border-start-start-radius: 0; }
+
+/* the tab row covers the whole top edge, so the box under it has square top corners on both sides */
+#app.tabstyle .toolbox { border-start-start-radius: 0; border-start-end-radius: 0; }
+#app.tabstyle .ptabpane { border-start-start-radius: 0; border-start-end-radius: 0; }
+
+.secbody { display: contents; }
+#app.tabstyle .secbody { display: block; border: 1px solid var(--border); border-radius: 0 0 10px 10px; padding: 8px 6px 10px; }
+#app.tabstyle .secbar { border-bottom: 0; margin-bottom: 0; }
+
+/* tools that are not tabs (the shape buttons in the box): chosen = clearer surface + accent icon, no bar on any side */
+#app.tabstyle #toolpanel .toolbox .subbtn.on { box-shadow: none; }
+
+/* mode buttons of the AI tools: chosen = clearer surface, plain text (no icon, so no blue) */
+#app.tabstyle #toolpanel .tabbtn { background: var(--panel2); color: var(--muted); border: 1px solid var(--border); }
+#app.tabstyle #toolpanel .tabbtn.on { background: var(--lift); color: var(--text); border-color: var(--bline); font-weight: 700; box-shadow: none; }
+
+/* mode tabs of the retouch / AI tools: same tabs as the drawing groups, opening into the box below */
+.tabsmall .tabbtn svg { display: none; }
+.tabsmall .tabbtn span { display: inline; }
+#app.tabstyle .modetabs { padding: 0; margin: 6px 0 0; position: relative; z-index: 1; }
+#app.tabstyle .modetabs .ptitle { display: none; }
+#app.tabstyle .modetabs .seg, #app.tabstyle .modetabs.tabsmall { display: flex; gap: 1px; margin: 0; padding: 0; }
+#app.tabstyle #toolpanel .modetabs .segbtn, #app.tabstyle #toolpanel .modetabs .tabbtn {
+  flex: 1 1 0; min-width: 0; height: 40px; margin-top: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 1px;
+  font-size: 9.5px; line-height: 1.05; border: 1px solid var(--border); border-bottom: 0; border-radius: 7px 7px 0 0; background: var(--panel2); color: var(--muted); box-shadow: none; font-weight: 400; }
+#app.tabstyle #toolpanel .modetabs .tabbtn svg { display: block; }
+#app.tabstyle #toolpanel .modetabs .segbtn span, #app.tabstyle #toolpanel .modetabs .tabbtn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#app.tabstyle #toolpanel .modetabs .segbtn:hover:not(.on), #app.tabstyle #toolpanel .modetabs .tabbtn:hover:not(.on) { color: var(--text); background: var(--panel3); }
+#app.tabstyle #toolpanel .modetabs .segbtn.on, #app.tabstyle #toolpanel .modetabs .tabbtn.on { height: 44px; margin-top: 0; margin-bottom: -1px; background: var(--panel); color: var(--text); font-weight: 700; box-shadow: inset 0 3px 0 var(--accent); position: relative; z-index: 2; }
+#app.tabstyle #toolpanel .modetabs .segbtn.on svg, #app.tabstyle #toolpanel .modetabs .tabbtn.on svg { color: var(--accent); }
+
+/* classic look of the retouch mode row: no divider between the tabs and the hint, as before */
+.psec.modetabs { border-bottom: 0; padding-bottom: 0; }
+
+.psec.hintsec { padding-top: 0; }
+
+.tabsmall .tabbtn .lshort { display: none; }
+#app.tabstyle .modetabs .tabbtn .lshort { display: inline; }
+#app.tabstyle .modetabs .tabbtn .lshort ~ .lfull, #app.tabstyle .modetabs .tabbtn:has(.lshort) .lfull { display: none; }

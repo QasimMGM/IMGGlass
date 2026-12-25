@@ -813,7 +813,9 @@
           onclick: () => go(id),
         }, ui().icon(icon, 20), h('span', null, t(title)))));
         body.appendChild(bar);
-        cur().panel(body);
+        const inner = h('div', { class: 'secbody' });   // everything of the open section lives in one box (the tabs style frames it)
+        body.appendChild(inner);
+        cur().panel(inner);
       },
       refresh() { const one = OE.single(); if (one) go(typeSection(one), true); T.renderPanel(); },
       pointerDown: (...a) => (cur().pointerDown ? cur().pointerDown(...a) : false),

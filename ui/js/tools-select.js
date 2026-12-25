@@ -471,17 +471,21 @@
     activate() { patch.drag = null; patch.brush = brushAlpha(patch.size, patch.hardness, patch.shape); },
     panel(body) {
       const rebuild = () => { patch.brush = brushAlpha(patch.size, patch.hardness, patch.shape); PV.viewer.requestRender(); };
-      body.appendChild(ui().section(t('patch_mode'), ui().seg({
-        value: patch.mode, onChange: (v) => { patch.mode = v; T.renderPanel(); },
+      body.appendChild(h('div', { class: 'psec modetabs' }, h('div', { class: 'ptitle' }, t('patch_mode')), ui().seg({
+        value: patch.mode, onChange: (v) => { patch.mode = v; T.renderPanel(); }, cls: 'tabrow',
         items: [{ v: 'heal', icon: 'heal', label: t('heal') }, { v: 'clone', icon: 'clone', label: t('clone') }, { v: 'fill', icon: 'ai', label: t('patch_fill') }],
-      }).el, h('div', { class: 'hint' }, isFill() ? t('patch_fill_hint') : t('patch_hint'))));
-      body.appendChild(ui().section(t('brush'),
+      }).el));
+      // everything of the chosen mode lives in one box the mode tab opens into
+      const inner = h('div', { class: 'secbody' });
+      body.appendChild(inner);
+      inner.appendChild(h('div', { class: 'psec hintsec' }, h('div', { class: 'hint' }, isFill() ? t('patch_fill_hint') : t('patch_hint'))));
+      inner.appendChild(ui().section(t('brush'),
         ui().slider({ label: t('size'), min: 5, max: 400, value: patch.size, onInput: (v) => { patch.size = v; rebuild(); } }).el,
         ui().slider({ label: t('hardness'), min: 0, max: 100, value: patch.hardness, unit: '%', onInput: (v) => { patch.hardness = v; rebuild(); } }).el,
         ui().slider({ label: t('flow'), min: 5, max: 100, value: patch.opacity, unit: '%', onInput: (v) => { patch.opacity = v; } }).el,
         ui().seg({ value: patch.shape, onChange: (v) => { patch.shape = v; rebuild(); }, items: [{ v: 'circle', icon: 'circlesel', label: t('round') }, { v: 'square', icon: 'select', label: t('square') }] }).el));
       if (!isFill()) {
-        body.appendChild(ui().section(t('source'),
+        inner.appendChild(ui().section(t('source'),
           ui().check({ label: t('aligned'), value: patch.aligned, onChange: (v) => { patch.aligned = v; } }).el,
           h('div', { class: 'btnrow' }, ui().btn({ icon: 'eyedrop', label: t('set_source'), onClick: () => { patch.setSrc = true; PV.ui.toast(t('click_source')); } }), T.restoreBtn('compact tight')),
           h('div', { class: 'hint' }, patch.src ? t('source_set') : t('source_not_set'))));
@@ -493,7 +497,7 @@
           const ok = await contentAware(d, mc, kind);
           if (ok) { markCanvas(d).getContext('2d').clearRect(0, 0, d.w, d.h); d.clearMask(); T.renderPanel(); }
         };
-        body.appendChild(ui().section(t('selection'),
+        inner.appendChild(ui().section(t('selection'),
           h('div', { class: 'btnrow' },
             ui().btn({ label: t('fill_sel'), icon: 'ai', cls: 'primary compact tight', onClick: () => run('content') }),
             ui().btn({ label: t('fill_smart_btn'), icon: 'ai', cls: 'primary compact tight', onClick: () => run('ai') })),

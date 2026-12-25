@@ -1136,4 +1136,8 @@ PV.i18n.add({
   "img_edit_hint": ["تحرير الصورة داخل الإطار: اسحب للتحريك، العجلة للتكبير، المقابض كالمعتاد (Alt للإمالة). Esc للخروج", "Editing the picture inside the frame: drag to move, wheel to zoom, handles as usual (Alt to tilt). Esc to leave"],
   "frame_w": ["عرض الصورة", "Picture width"],
   "frame_h": ["ارتفاع الصورة", "Picture height"],
+  "ui_style": ["نمط الواجهة", "Interface style"],
+  "ui_style_flat": ["أزرار", "Buttons"],
+  "ui_style_tabs": ["تبويبات", "Tabs"],
+  "ai_ocr_s": ["النص", "Text"],
 });
