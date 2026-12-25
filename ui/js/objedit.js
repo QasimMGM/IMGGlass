@@ -20,6 +20,7 @@
     const d = doc();
     if (!d) return;
     d.sel = ids;
+    if (OE.imgEdit && !(ids.length === 1 && ids[0] === OE.imgEdit)) OE.imgEdit = null;
     const key = ids.join(',');
     PV.viewer.requestRender();
     if (key !== lastKey) { lastKey = key; PV.bus.emit('selchanged'); }
@@ -35,7 +36,8 @@
   OE.remove = () => {
     const d = doc();
     if (!d || !d.sel.length) return false;
-    d.objects = d.objects.filter((o) => !d.sel.includes(o.id));
+    const gone = d.objects.filter((o) => d.sel.includes(o.id)), kill = gone.map((o) => (o.type === 'image' ? O.frameOf(o) : null)).filter((F) => F && F.fauto && !d.objects.some((q) => !gone.includes(q) && q.frame === F.id));
+    d.objects = d.objects.filter((o) => !d.sel.includes(o.id) && !kill.includes(o));
     d.commit('delete');
     OE.setSel([]);
     return true;
@@ -45,7 +47,16 @@
     const sel = OE.selected();
     if (!sel.length) return;
     const ids = [];
-    sel.forEach((o) => { const c = O.clone(o); c.id = U.uid(); c.x += 20; c.y += 20; if (c.pivot) c.pivot = [c.pivot[0] + 20, c.pivot[1] + 20]; d.objects.push(c); ids.push(c.id); });
+    const idMap = {};
+    sel.forEach((o) => { const c = O.clone(o); c.id = U.uid(); idMap[o.id] = c.id; c.x += 20; c.y += 20; if (c.pivot) c.pivot = [c.pivot[0] + 20, c.pivot[1] + 20]; d.objects.push(c); ids.push(c.id); });
+    // a copied picture gets its own copy of the frame (otherwise both would drag the same frame)
+    d.objects.filter((c) => ids.includes(c.id) && c.frame).forEach((c) => {
+      if (idMap[c.frame]) { c.frame = idMap[c.frame]; return; }
+      const F = d.objects.find((q) => q.id === c.frame);
+      if (!F) return;
+      const cf = O.clone(F); cf.id = U.uid(); cf.x += 20; cf.y += 20; if (cf.pivot) cf.pivot = [cf.pivot[0] + 20, cf.pivot[1] + 20];
+      d.objects.splice(d.objects.indexOf(c), 0, cf); c.frame = cf.id;
+    });
     d.commit('duplicate');
     OE.setSel(ids);
   };
@@ -268,6 +279,14 @@
         q.hl = Math.round(clampN(((q.x + q.w - lx) / q.w) * 100, 10, 80));
         q.hw = Math.round(clampN((2 * Math.abs(ly - (q.y + q.h / 2)) / q.h) * 100, 20, 100));
       }, (q) => Math.round(q.hl) + '% / ' + Math.round(q.hw == null ? 100 : q.hw) + '%');
+      // bend handle (same behaviour as the Line's): sits beside the middle of the centre line, moves freely,
+      // Shift keeps it on a straight path (bend only), double click straightens the arrow
+      const bm = O.barrowMid(o), boffB = 26 / z;
+      add('bbend', [bm[0], bm[1] + boffB], (q, lx0, ly0, wx, wy, e) => {
+        const tx = lx0, ty = ly0 - boffB, cx2 = q.x + q.w / 2, cy2 = q.y + q.h / 2;
+        q.bb = Math.round(clampN(((cy2 - ty) * 2 / q.h) * 100, -100, 100));
+        q.bbs = e && e.shiftKey ? 0 : Math.round(clampN(((tx - cx2) * 2) / q.w, -0.6, 0.6) * 100) / 100;
+      }, (q) => Math.round(q.bb || 0) + '% / ' + Math.round((q.bbs || 0) * 100) + '%');
     }
     if (t === 'polygon' && o.shape === 'crescent') {
       add('cut', [cx + (o.w / 2) * 0.1, cy], (q, lx) => { q.cut = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100 + 40, 5, 95)); }, (q) => Math.round(q.cut) + '%');
@@ -403,8 +422,119 @@
     return { x0, x1, y0, y1, sym };
   }
 
+  // ---------- picture inside a frame: direct control of the picture alone (double click on it) ----------
+  // Single click selects picture + frame as one body; a double click lets the mouse move / zoom / turn / tilt only the picture inside the frame.
+  OE.imgEdit = null;
+  const fLocal = (G, wx, wy) => O.apply(O.invert(O.matrix(G.F)), wx, wy);
+  const fWorld = (G, lx, ly) => O.apply(O.matrix(G.F), lx, ly);
+  const cToF = (G, u, v) => [G.m[0] * u + G.m[2] * v + G.cx, G.m[1] * u + G.m[3] * v + G.cy];
+  const imgInfo = () => {
+    const d = doc();
+    if (!d || !OE.imgEdit) return null;
+    const o = d.objects.find((q) => q.id === OE.imgEdit);
+    if (!o || d.sel.length !== 1 || d.sel[0] !== o.id) return null;
+    const G = O.frameContent(o);
+    return G ? { o, G, d } : null;
+  };
+  const imgHandles = (I, z) => {
+    const { G } = I, hw = G.bw / 2, hh = G.bh / 2, out = {};
+    [['nw', -hw, -hh], ['n', 0, -hh], ['ne', hw, -hh], ['e', hw, 0], ['se', hw, hh], ['s', 0, hh], ['sw', -hw, hh], ['w', -hw, 0]].forEach(([id, u, v]) => {
+      const [lx, ly] = cToF(G, u, v), [wx, wy] = fWorld(G, lx, ly); out[id] = { x: wx, y: wy };
+    });
+    const [cx0, cy0] = fWorld(G, G.cx, G.cy); out.c = { x: cx0, y: cy0 };
+    const dx = out.n.x - cx0, dy = out.n.y - cy0, L = Math.hypot(dx, dy) || 1;
+    out.rot = { x: out.n.x + (dx / L) * 28 / z, y: out.n.y + (dy / L) * 28 / z };
+    return out;
+  };
+  const IMG_IDS = ['rot', 'nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w'];
+  const IMG_CUR = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
+  const imgHit = (I, pt) => { const z = I.d.zoom, hp = imgHandles(I, z); return IMG_IDS.find((id) => Math.hypot(pt.x - hp[id].x, pt.y - hp[id].y) < 9 / z) || null; };
+  const imgHover = (I, pt, opts) => {
+    const id = imgHit(I, pt);
+    if (id) return id === 'rot' ? ROT_CUR : id === 'n' || id === 's' ? SKEW_H_CUR : id === 'e' || id === 'w' ? SKEW_V_CUR : IMG_CUR[id];
+    return !(opts && opts.onlyHandles) && O.hit(I.G.F, pt.x, pt.y, I.d.zoom) ? 'move' : undefined;
+  };
+  OE.imgDown = (pt, e, opts) => {
+    const I = imgInfo();
+    if (!I) return false;
+    const { o, G, d } = I, hid = imgHit(I, pt), inside = O.hit(G.F, pt.x, pt.y, d.zoom);
+    if (!hid && !inside) { OE.imgEdit = null; PV.tools.renderPanel(); PV.viewer.requestRender(); return false; }   // click outside: leave the mode, normal selection goes on
+    if (!hid && opts && opts.onlyHandles) return false;
+    const pl = fLocal(G, pt.x, pt.y);
+    OE.drag = { kind: 'imgedit', id: o.id, h: hid || 'move', p0: pl, fz0: o.fz || 100, fox0: o.fox || 0, foy0: o.foy || 0, rot0: o.frot || 0, a0: Math.atan2(pl[1] - G.cy, pl[0] - G.cx), d0: Math.hypot(pl[0] - G.cx, pl[1] - G.cy) || 1, c0: [G.cx, G.cy], bw: G.bw, bh: G.bh };
+    return true;
+  };
+  OE.imgMove = (pt, e) => {
+    const dr = OE.drag, d = doc(), o = d.objects.find((q) => q.id === dr.id), G = o && O.frameContent(o);
+    if (!G) return;
+    const pl = fLocal(G, pt.x, pt.y), F = G.F, clampV = (v, a, b) => Math.max(a, Math.min(b, v));
+    if (dr.h === 'move') {
+      let dx = pl[0] - dr.p0[0], dy = pl[1] - dr.p0[1];
+      if (e && e.shiftKey) { if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0; }
+      o.fox = Math.round((dr.fox0 + (dx / F.w) * 100) * 10) / 10; o.foy = Math.round((dr.foy0 + (dy / F.h) * 100) * 10) / 10;
+    } else if (dr.h === 'rot') {
+      let r = dr.rot0 + U.deg(Math.atan2(pl[1] - dr.c0[1], pl[0] - dr.c0[0]) - dr.a0);
+      if (e && e.shiftKey) r = Math.round(r / 15) * 15;
+      r = ((((r + 180) % 360) + 360) % 360) - 180;
+      o.frot = Math.round(r * 10) / 10;
+    } else if (dr.h.length === 2) {
+      o.fz = Math.round(clampV(dr.fz0 * (Math.hypot(pl[0] - dr.c0[0], pl[1] - dr.c0[1]) / dr.d0), 10, 1000));
+    } else {
+      // edge handles tilt the picture: undo its turn, then the shift of the handle gives the tilt
+      const rr = U.rad(o.frot || 0), X = pl[0] - dr.c0[0], Y = pl[1] - dr.c0[1], qx = Math.cos(rr) * X + Math.sin(rr) * Y, qy = -Math.sin(rr) * X + Math.cos(rr) * Y;
+      if (dr.h === 'n' || dr.h === 's') o.fskx = Math.round(clampV(U.deg(Math.atan(qx / ((dr.h === 'n' ? -1 : 1) * dr.bh / 2))), -75, 75));
+      else o.fsky = Math.round(clampV(U.deg(Math.atan(qy / ((dr.h === 'w' ? -1 : 1) * dr.bw / 2))), -75, 75));
+    }
+    dr.moved = true;
+    PV.viewer.requestRender();
+  };
+  OE.imgWheel = (e, pt) => {
+    const I = imgInfo();
+    if (!I || !O.hit(I.G.F, pt.x, pt.y, I.d.zoom)) return false;
+    const { o, G, d } = I, F = G.F, z0 = o.fz || 100, z1 = Math.max(10, Math.min(1000, z0 * Math.exp(-e.deltaY * 0.0015))), r = z1 / z0;
+    const pl = fLocal(G, pt.x, pt.y);
+    o.fox = Math.round(((pl[0] + (G.cx - pl[0]) * r - (F.x + F.w / 2)) / F.w) * 1000) / 10;
+    o.foy = Math.round(((pl[1] + (G.cy - pl[1]) * r - (F.y + F.h / 2)) / F.h) * 1000) / 10;
+    o.fz = Math.round(z1 * 10) / 10;
+    PV.viewer.requestRender();
+    clearTimeout(OE._wt);
+    OE._wt = setTimeout(() => { d.commit('frame'); lastKey = ''; PV.bus.emit('selchanged'); PV.bus.emit('objupdated'); }, 350);
+    return true;
+  };
+  OE.imgOverlay = (ctx, I, z) => {
+    const { o, G } = I, px = 1 / z, F = G.F, hp = imgHandles(I, z), hw = G.bw / 2, hh = G.bh / 2;
+    // the whole picture, faint, also outside the frame (what lies inside is already drawn normally)
+    const cs = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([u, v]) => cToF(G, u, v));
+    const bx = Math.min(...cs.map((p) => p[0])), by = Math.min(...cs.map((p) => p[1])), bwd = Math.max(...cs.map((p) => p[0])) - bx, bht = Math.max(...cs.map((p) => p[1])) - by;
+    if (bwd > 1 && bht > 1) {
+      const sc = Math.min(1, 1600 / Math.max(bwd, bht)), cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.ceil(bwd * sc)); cv.height = Math.max(1, Math.ceil(bht * sc));
+      const c = cv.getContext('2d');
+      c.scale(sc, sc); c.translate(-bx, -by);
+      c.save(); c.transform(...G.m); c.drawImage(o.img, -hw, -hh, G.bw, G.bh); c.restore();
+      c.globalCompositeOperation = 'destination-out';
+      O.renderOne(c, Object.assign({}, F, { fill: '#000000', fillOn: true, strokeOn: false, gradient: false, shadow: false, opacity: 1, blur: 0, pat: null, rot: 0, skx: 0, sky: 0, flx: false, fly: false, tx: 0, ty: 0, pivot: null }), 1);
+      ctx.save(); ctx.transform(...O.matrix(F)); ctx.globalAlpha = 0.45; ctx.drawImage(cv, bx, by, bwd, bht); ctx.restore();
+    }
+    ctx.save();
+    ctx.lineWidth = 1.5 * px; ctx.strokeStyle = '#ff7a1a';
+    ['nw', 'ne', 'se', 'sw'].forEach((id, i) => { const p = hp[id]; i ? ctx.lineTo(p.x, p.y) : (ctx.beginPath(), ctx.moveTo(p.x, p.y)); });
+    ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hp.n.x, hp.n.y); ctx.lineTo(hp.rot.x, hp.rot.y); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    const sq = 8 * px;
+    ['nw', 'ne', 'se', 'sw'].forEach((id) => { ctx.beginPath(); ctx.rect(hp[id].x - sq / 2, hp[id].y - sq / 2, sq, sq); ctx.fill(); ctx.stroke(); });
+    ['n', 's', 'e', 'w'].forEach((id) => { ctx.beginPath(); ctx.moveTo(hp[id].x, hp[id].y - 5 * px); ctx.lineTo(hp[id].x + 5 * px, hp[id].y); ctx.lineTo(hp[id].x, hp[id].y + 5 * px); ctx.lineTo(hp[id].x - 5 * px, hp[id].y); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+    ctx.beginPath(); ctx.arc(hp.rot.x, hp.rot.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && OE.imgEdit) { OE.imgEdit = null; e.stopPropagation(); PV.viewer.requestRender(); if (PV.tools.renderPanel) PV.tools.renderPanel(); }
+  }, true);
+
   OE.hover = (pt, e, opts) => {
     const d = doc();
+    { const I = imgInfo(); if (I) { const c = imgHover(I, pt, opts); if (c !== undefined) return c; } }
     // over a selected object (and no handle) the pointer becomes the move cursor (not while a drawing tool is active: opts.onlyHandles)
     const overSel = () => !(opts && opts.onlyHandles) && OE.selected().some((q) => O.hit(q, pt.x, pt.y, d.zoom));
     if (OE.selected().length > 1) {
@@ -489,6 +619,7 @@
     if (!one) return false;
     const hh = hitHandle(one, pt, d.zoom);
     if (hh && hh.p && hh.p.gh === 'bend' && one.type === 'arrow') { one.bend = 0; one.bsk = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
+    if (hh && hh.p && hh.p.gh === 'bbend') { one.bb = 0; one.bbs = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
     if (hh && hh.id === 'pivot') { one.pivot = null; O.sync(one); d.commit('pivot'); PV.viewer.requestRender(); return true; }
     return false;
   };
@@ -500,6 +631,7 @@
     if (one) {
       const hh = hitHandle(one, pt, z);
       if (hh && hh.p && hh.p.gh === 'bend' && one.type === 'arrow') { one.bend = 0; one.bsk = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
+    if (hh && hh.p && hh.p.gh === 'bbend') { one.bb = 0; one.bbs = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
       if (hh && hh.id === 'pivot') { one.pivot = null; O.sync(one); d.commit('pivot'); PV.viewer.requestRender(); return true; }
     }
     for (let i = d.objects.length - 1; i >= 0; i--) {
@@ -511,6 +643,7 @@
       }
       if (!O.hit(o, pt.x, pt.y, z)) continue;
       OE.setSel([o.id]);
+      if (o.type === 'image' && O.frameOf(o)) { if (OE.imgEdit !== o.id) PV.ui.toast(t('img_edit_hint')); OE.imgEdit = o.id; }
       const want = o.type === 'text' || o.type === 'table' ? 'text' : o.type === 'image' ? 'image' : 'draw';
       // Text / Image / Shape are sections of the Draw tool
       const dt = PV.tools.registry.draw;
@@ -528,6 +661,7 @@
   // opts.onlyHandles: do not select/move objects, only react to handles of the current selection
   OE.pointerDown = (pt, e, opts = {}) => {
     const d = doc();
+    if (OE.imgDown(pt, e, opts)) return true;
     const z = d.zoom;
     const one = OE.single();
     if (one) {
@@ -615,6 +749,7 @@
     const dr = OE.drag;
     if (!dr) return;
     const d = doc();
+    if (dr.kind === 'imgedit') { OE.imgMove(pt, e); return; }
     if (dr.kind === 'move') {
       let dx = pt.x - dr.start.x, dy = pt.y - dr.start.y;
       if (e && e.shiftKey) { if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0; } // Shift: straight horizontal / vertical move
@@ -881,6 +1016,7 @@
       OE.setSel(dr.add ? [...new Set(dr.base.concat(ids))] : ids);
       return;
     }
+    if (dr.kind === 'imgedit' && !dr.moved) return;
     if (dr.kind === 'move' && !dr.moved) {
       if (dr.copies) { const ids = dr.copies.map((c) => c.id); d.objects = d.objects.filter((q) => !ids.includes(q.id)); OE.setSel([]); }
       return;
@@ -893,7 +1029,9 @@
 
   // ---------- overlay ----------
   OE.drawOverlay = (ctx, d, z) => {
-    const sel = OE.selected();
+    const IE = imgInfo();
+    if (IE) OE.imgOverlay(ctx, IE, z);
+    const sel = IE ? [] : OE.selected();
     const px = 1 / z;
     ctx.save();
     ctx.lineWidth = px;
@@ -1243,13 +1381,17 @@
     const F = O.frameOf(img);
     const FRAME_SUBS = ['rect', 'tri', 'trap', 'para', 'rhomb', 'polygon', 'star', 'ellipse', 'heart', 'plus', 'crescent', 'cloud', 'flower', 'cog', 'barrow'];
     // the list holds the closed shapes of the Shape tool: choosing one makes a new frame of that kind around the picture
+    // a frame made from this list is replaced by the next choice; a shape picked from the board is only unlinked (it is the user's own)
+    const dropOld = () => { const Fo = O.frameOf(img); if (Fo && Fo.fauto && !d.objects.some((q) => q !== img && q.frame === Fo.id)) d.objects = d.objects.filter((q) => q !== Fo); };
     wrap.appendChild(ui().select({
       label: t('frame_shape'), value: '',
-      options: [{ v: '', l: F ? '✔ ' + typeName(F) : '—' }].concat(FRAME_SUBS.map((s) => ({ v: s, l: t('sub_' + s) }))),
+      options: [{ v: '', l: F ? '✔ ' + typeName(F) : '—' }].concat(FRAME_SUBS.map((s2) => ({ v: s2, l: t('sub_' + s2) }))),
       onChange: (v) => {
         if (!v) return;
         const o = PV.tools.makeFrameShape(v, img);
         if (!o) return;
+        o.fauto = true;
+        dropOld();
         const i = d.objects.indexOf(img);
         d.objects.splice(Math.max(0, i), 0, o);   // just under the picture
         OE.mutate((q) => { q.frame = o.id; });
@@ -1266,10 +1408,25 @@
         options: [{ v: 'cover', l: t('fit_cover') }, { v: 'contain', l: t('fit_contain') }, { v: 'stretch', l: t('fit_stretch') }, { v: 'orig', l: t('fit_orig') }, { v: 'tile', l: t('fit_tile') }],
         onChange: (v) => set('fit', v),
       }).el);
-      wrap.appendChild(ui().slider({ label: t('frame_zoom'), min: 10, max: 400, value: img.fz || 100, unit: '%', onInput: (v) => set('fz', v, true), onChange: () => d.commit('frame') }).el);
-      wrap.appendChild(ui().slider({ label: t('frame_ox'), min: -100, max: 100, value: img.fox || 0, unit: '%', onInput: (v) => set('fox', v, true), onChange: () => d.commit('frame') }).el);
-      wrap.appendChild(ui().slider({ label: t('frame_oy'), min: -100, max: 100, value: img.foy || 0, unit: '%', onInput: (v) => set('foy', v, true), onChange: () => d.commit('frame') }).el);
-      wrap.appendChild(ui().btn({ label: t('frame_release'), icon: 'undo', onClick: () => { OE.mutate((q) => { q.frame = null; const r = q.img.height / q.img.width; q.h = q.w * r; O.sync(q); }); d.commit('frame'); rebuild(); } }));
+      const sl = (label, k, min, max, def, unit) => wrap.appendChild(ui().slider({ label: t(label), min, max, value: img[k] == null ? def : img[k], unit, onInput: (v) => set(k, v, true), onChange: () => d.commit('frame') }).el);
+      sl('frame_zoom', 'fz', 10, 1000, 100, '%');
+      sl('frame_ox', 'fox', -200, 200, 0, '%');
+      sl('frame_oy', 'foy', -200, 200, 0, '%');
+      sl('frame_rot', 'frot', -180, 180, 0, '°');
+      sl('frame_skx', 'fskx', -75, 75, 0, '°');
+      sl('frame_sky', 'fsky', -75, 75, 0, '°');
+      wrap.appendChild(ui().btn({ label: t('frame_reset'), icon: 'undo', onClick: () => { OE.mutate((q) => { q.fz = 100; q.fox = 0; q.foy = 0; q.frot = 0; q.fskx = 0; q.fsky = 0; }); d.commit('frame'); rebuild(); } }));
+      wrap.appendChild(h('div', { class: 'hint' }, t('frame_edit_hint')));
+      // border of the frame (colour, width, style), drawn over the picture
+      const bdr = h('div');
+      bdr.appendChild(ui().colorRow({ label: t('frame_border'), checked: !!img.fbOn, value: img.fbCol || '#ffffff',
+        onToggle: (v) => { set('fbOn', v); if (v && !(img.fbW > 0)) set('fbW', 6); rebuild(); },
+        onInput: (v) => set('fbCol', v, true), onChange: () => d.commit('frame') }).el);
+      bdr.appendChild(ui().slider({ label: t('stroke_width'), min: 0, max: 60, value: img.fbW == null ? 6 : img.fbW, onInput: (v) => set('fbW', v, true), onChange: () => d.commit('frame') }).el);
+      bdr.appendChild(ui().select({ label: t('line_style'), value: img.fbDash || 'solid', onChange: (v) => set('fbDash', v),
+        options: [{ v: 'solid', l: t('solid') }, { v: 'dash', l: t('dashed') }, { v: 'dot', l: t('dotted') }] }).el);
+      wrap.appendChild(bdr);
+      wrap.appendChild(ui().btn({ label: t('frame_release'), icon: 'undo', onClick: () => { OE.imgEdit = null; OE.mutate((q) => { q.frame = null; const r = q.img.height / q.img.width; q.h = q.w * r; O.sync(q); }); d.commit('frame'); rebuild(); } }));
     }
     return ui().section(t('frame_title'), wrap);
   };
@@ -1281,7 +1438,7 @@
     if (!img) return true;
     for (let i = d.objects.length - 1; i >= 0; i--) {
       const q = d.objects[i];
-      if (OE.frameOk(q, img) && O.hit(q, pt.x, pt.y, d.zoom)) { OE.setSel([img.id]); OE.mutate((x) => { x.frame = q.id; }); d.commit('frame'); break; }
+      if (OE.frameOk(q, img) && O.hit(q, pt.x, pt.y, d.zoom)) { const Fo = O.frameOf(img); if (Fo && Fo !== q && Fo.fauto && !d.objects.some((z2) => z2 !== img && z2.frame === Fo.id)) d.objects = d.objects.filter((z2) => z2 !== Fo); OE.setSel([img.id]); OE.mutate((x) => { x.frame = q.id; }); d.commit('frame'); break; }
     }
     PV.tools.renderPanel(); PV.viewer.requestRender();
     return true;

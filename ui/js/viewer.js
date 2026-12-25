@@ -327,6 +327,7 @@
     if (!d) return;
     e.preventDefault();
     const tl = PV.tools.current();
+    if (PV.oe && PV.oe.imgWheel && PV.oe.imgWheel(e, V.toImage(e))) return;
     if (tl && tl.wheel && tl.wheel(e)) return;
     const r = V.canvas.getBoundingClientRect();
     const f = Math.exp(-e.deltaY * 0.0015);

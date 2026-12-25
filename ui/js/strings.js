@@ -1127,4 +1127,11 @@ PV.i18n.add({
   "insert_text": ["إدراج نص", "Insert text"],
   "ba_headw": ["ارتفاع الرأس", "Head height"],
   "ba_bend": ["الانحناء", "Bend"],
+  "frame_rot": ["تدوير الصورة", "Rotate picture"],
+  "frame_skx": ["ميلان الصورة أفقياً", "Tilt picture horizontally"],
+  "frame_sky": ["ميلان الصورة عمودياً", "Tilt picture vertically"],
+  "frame_reset": ["إعادة وضع الصورة", "Reset picture position"],
+  "frame_edit_hint": ["ضغط مزدوج على الصورة: تحريكها وتكبيرها (بالعجلة) وتدويرها وإمالتها داخل الإطار وحدها. Esc أو نقرة خارج الإطار للخروج.", "Double-click the picture to move, zoom (wheel), turn and tilt it inside the frame on its own. Esc or a click outside the frame leaves."],
+  "frame_border": ["حد الإطار", "Frame border"],
+  "img_edit_hint": ["تحرير الصورة داخل الإطار: اسحب للتحريك، العجلة للتكبير، المقابض للتدوير والإمالة. Esc للخروج", "Editing the picture inside the frame: drag to move, wheel to zoom, handles to turn and tilt. Esc to leave"],
 });

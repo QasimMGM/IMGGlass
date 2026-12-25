@@ -257,6 +257,32 @@
     const sx = o.w / ((x1 - x0) || 1), sy = o.h / ((y1 - y0) || 1);
     return pts.map((p) => [o.x + (p[0] - x0) * sx, o.y + (p[1] - y0) * sy]);
   }
+  // bent block arrow: the centre line is a quadratic curve (start, control point, end) like the Line tool's bend.
+  // bb = how far the control point lies above / below the straight line, bbs = how far it slides toward the tail / head.
+  function barrowBend(o, pts, cx, cy) {
+    const bb = Math.max(-100, Math.min(100, o.bb || 0)) / 100, bs = Math.max(-0.6, Math.min(0.6, o.bbs || 0));
+    const x0 = o.x, x1 = o.x + o.w, C = [cx + bs * o.w, cy - bb * o.h];
+    const bz = (t) => { const u = 1 - t; return [u * u * x0 + 2 * u * t * C[0] + t * t * x1, u * u * cy + 2 * u * t * C[1] + t * t * cy]; };
+    const NS = 120, cum = [0], smp = [bz(0)];
+    for (let i = 1; i <= NS; i++) { const q = bz(i / NS); smp.push(q); cum.push(cum[i - 1] + Math.hypot(q[0] - smp[i - 1][0], q[1] - smp[i - 1][1])); }
+    const tot = cum[NS] || 1;
+    const at = (f) => {   // point and unit normal at the fraction f of the curve's length
+      const L = Math.max(0, Math.min(1, f)) * tot; let i = 1; while (i < NS && cum[i] < L) i++;
+      const sg = cum[i] - cum[i - 1] || 1, k = (L - cum[i - 1]) / sg, a = smp[i - 1], b = smp[i];
+      const tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
+      return [a[0] + tx * k, a[1] + ty * k, -ty / tl, tx / tl];
+    };
+    const dense = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length], n = 14;
+      for (let k = 0; k < n; k++) dense.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+    }
+    const warp = (p) => { const r = at((p[0] - x0) / (o.w || 1)), v = p[1] - cy; return [r[0] + v * r[2], r[1] + v * r[3]]; };
+    const bent = dense.map(warp);
+    return { pts: bent };
+  }
+  // where the middle of the bent block arrow's centre line lies (local coordinates): the bend handle sits beside it
+  O.barrowMid = (o) => [o.x + o.w / 2 + 0.5 * Math.max(-0.6, Math.min(0.6, o.bbs || 0)) * o.w, o.y + o.h / 2 - 0.5 * (Math.max(-100, Math.min(100, o.bb || 0)) / 100) * o.h];
   function shapePts(o) {
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2, N = 96;
     if (o.shape === 'heart') {
@@ -293,18 +319,8 @@
     let pts = o.dbl
       ? [[x, cy], [x + hlen, y], [x + hlen, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x + hlen, cy + sh], [x + hlen, Y]]
       : [[x, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x, cy + sh]];
-    const bb = Math.max(-100, Math.min(100, o.bb || 0)) / 100;
-    if (bb) {
-      // bend: wrap the straight arrow around a circular arc, then refit it into the box so handles and hit-tests stay valid
-      const dense = [];
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i], q = pts[(i + 1) % pts.length], n = 14;
-        for (let k = 0; k < n; k++) dense.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
-      }
-      const th = bb * 1.6, R = o.w / th;
-      const bent = dense.map((p) => { const s = p[0] - cx, v = p[1] - cy, ph = s / R; return [R * Math.sin(ph) - v * Math.sin(ph), R * (1 - Math.cos(ph)) + v * Math.cos(ph)]; });
-      return fitTo(bent, o);
-    }
+    const bb = Math.max(-100, Math.min(100, o.bb || 0)) / 100, bs = Math.max(-0.6, Math.min(0.6, o.bbs || 0));
+    if (bb || bs) return barrowBend(o, pts, cx, cy).pts;
     return pts;
   }
 
@@ -999,11 +1015,31 @@
   // ---- picture inside a frame: the picture takes the frame shape's place and transform, is fitted into it and cut to its outline ----
   const frameOf = (o) => { const d = PV.state && PV.state.cur; return o.frame && d ? d.objects.find((q) => q.id === o.frame && q !== o) : null; };
   O.frameOf = frameOf;
+  const FSYNC = ['x', 'y', 'w', 'h', 'tx', 'ty', 'rot', 'skx', 'sky', 'flx', 'fly', 'pivot'];
+  const fsnap = (q) => JSON.stringify(FSYNC.map((p) => q[p]));
+  // geometry of the picture's content inside its frame (frame-local coordinates): centre, base size and the turn / tilt of the content
+  O.frameContent = (o) => {
+    const F = frameOf(o);
+    if (!F || !o.img) return null;
+    const iw = o.img.width, ih = o.img.height, z = Math.max(0.05, (o.fz || 100) / 100), fit = o.fit || 'cover';
+    const cx = F.x + F.w / 2 + ((o.fox || 0) / 100) * F.w, cy = F.y + F.h / 2 + ((o.foy || 0) / 100) * F.h;
+    let bw, bh, s = 1;
+    if (fit === 'stretch') { bw = F.w * z; bh = F.h * z; }
+    else if (fit === 'tile') { bw = iw * z; bh = ih * z; }
+    else { s = (fit === 'orig' ? 1 : fit === 'contain' ? Math.min(F.w / iw, F.h / ih) : Math.max(F.w / iw, F.h / ih)) * z; bw = iw * s; bh = ih * s; }
+    const r = U.rad(o.frot || 0), cs = Math.cos(r), sn = Math.sin(r);
+    const kx = Math.tan(U.rad(Math.max(-80, Math.min(80, o.fskx || 0)))), ky = Math.tan(U.rad(Math.max(-80, Math.min(80, o.fsky || 0))));
+    // M = R * K  (canvas order a b c d e f)
+    return { F, cx, cy, bw, bh, fit, iw, ih, z, m: [cs - sn * ky, sn + cs * ky, cs * kx - sn, sn * kx + cs, cx, cy] };
+  };
   function drawFramed(ctx, o) {
     const F = frameOf(o);
     if (!F) return false;
-    // follow the frame (so moving / turning the frame carries the picture with it)
-    ['x', 'y', 'w', 'h', 'tx', 'ty', 'rot', 'skx', 'sky', 'flx', 'fly', 'pivot'].forEach((p) => { o[p] = F[p]; });
+    // picture and frame move as one body: whichever of them was changed since the last time hands its place to the other
+    const now = fsnap(o);
+    if (o._fsnap && o._fsnap !== now) { FSYNC.forEach((p) => { F[p] = o[p]; }); O.sync(F); }
+    else FSYNC.forEach((p) => { o[p] = F[p]; });
+    Object.defineProperty(o, '_fsnap', { value: fsnap(o), writable: true, enumerable: false, configurable: true });
     if (!(F.w > 1) || !(F.h > 1)) return true;
     const sc = Math.min(1, 4096 / Math.max(F.w, F.h));
     const cw = Math.max(1, Math.ceil(F.w * sc)), ch = Math.max(1, Math.ceil(F.h * sc));
@@ -1011,24 +1047,23 @@
     const c = cv.getContext('2d');
     c.scale(cw / F.w, ch / F.h);
     c.translate(-F.x, -F.y);
-    const iw = o.img.width, ih = o.img.height, z = Math.max(0.1, (o.fz || 100) / 100), fit = o.fit || 'cover';
-    const ox = ((o.fox || 0) / 100) * F.w, oy = ((o.foy || 0) / 100) * F.h;
-    const cx = F.x + F.w / 2 + ox, cy = F.y + F.h / 2 + oy;
+    const G = O.frameContent(o);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    if (fit === 'stretch') c.drawImage(o.img, cx - (F.w * z) / 2, cy - (F.h * z) / 2, F.w * z, F.h * z);
-    else if (fit === 'tile') {
-      const tw = iw * z, th = ih * z, x0 = cx - tw / 2, y0 = cy - th / 2;
-      const i0 = Math.floor((F.x - x0) / tw), i1 = Math.ceil((F.x + F.w - x0) / tw), j0 = Math.floor((F.y - y0) / th), j1 = Math.ceil((F.y + F.h - y0) / th);
-      if ((i1 - i0 + 1) * (j1 - j0 + 1) <= 2500) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) c.drawImage(o.img, x0 + i * tw, y0 + j * th, tw, th);
-    } else {
-      const s = (fit === 'orig' ? 1 : fit === 'contain' ? Math.min(F.w / iw, F.h / ih) : Math.max(F.w / iw, F.h / ih)) * z;
-      c.drawImage(o.img, cx - (iw * s) / 2, cy - (ih * s) / 2, iw * s, ih * s);
-    }
+    c.save();
+    c.transform(...G.m);
+    if (G.fit === 'tile') {
+      const tw = G.bw, th = G.bh, R = Math.hypot(F.w, F.h) / 2 + Math.hypot(G.cx - (F.x + F.w / 2), G.cy - (F.y + F.h / 2)) + 2;
+      const nx = Math.ceil(R / Math.max(1, tw * 0.5)) + 1, ny = Math.ceil(R / Math.max(1, th * 0.5)) + 1;
+      if ((2 * nx + 1) * (2 * ny + 1) <= 2500) for (let j = -ny; j <= ny; j++) for (let i = -nx; i <= nx; i++) c.drawImage(o.img, i * tw - tw / 2, j * th - th / 2, tw, th);
+    } else c.drawImage(o.img, -G.bw / 2, -G.bh / 2, G.bw, G.bh);
+    c.restore();
     // keep only what lies inside the frame's outline (drawn flat, in its own un-turned space)
     c.globalCompositeOperation = 'destination-in';
-    const F2 = Object.assign({}, F, { fill: '#000000', fillOn: true, strokeOn: false, gradient: false, shadow: false, opacity: 1, blur: 0, pat: null, rot: 0, skx: 0, sky: 0, flx: false, fly: false, tx: 0, ty: 0, pivot: null });
-    O.renderOne(c, F2, 1);
+    const flat = { fillOn: true, strokeOn: false, gradient: false, shadow: false, opacity: 1, blur: 0, pat: null, rot: 0, skx: 0, sky: 0, flx: false, fly: false, tx: 0, ty: 0, pivot: null };
+    O.renderOne(c, Object.assign({}, F, flat, { fill: '#000000' }), 1);
     ctx.drawImage(cv, F.x, F.y, F.w, F.h);
+    // the frame's own border, drawn over the picture
+    if (o.fbOn && (o.fbW || 0) > 0) O.renderOne(ctx, Object.assign({}, F, flat, { fillOn: false, strokeOn: true, stroke: o.fbCol || '#ffffff', sw: o.fbW, dash: o.fbDash || 'solid' }), 1);
     return true;
   }
 
