@@ -105,10 +105,10 @@
         const both = (q, v, e, k) => { v = Math.round(clampN(v, -90, 90)); if ((e && e.ctrlKey) || inSelH(q, 'lc') || inSelH(q, 'rc')) q[k] = v; else { q.lv = v; q.rv = v; } };
         add('lc', pp[3], (q, lx, ly, wx, wy, e) => both(q, ((ly - (q.y + q.h / 2)) / (q.h / 2)) * 100, e, 'lv'), (q) => Math.round(q.lv || 0) + '% / ' + Math.round(q.rv || 0) + '%', false, 'rv');
         add('rc', pp[1], (q, lx, ly, wx, wy, e) => both(q, ((ly - (q.y + q.h / 2)) / (q.h / 2)) * 100, e, 'rv'), (q) => Math.round(q.lv || 0) + '% / ' + Math.round(q.rv || 0) + '%', false, 'rv');
-        add('tp', pp[0], (q, lx) => { q.tx = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100, -90, 90)); }, (q) => Math.round(q.tx || 0) + '%');
+        add('tp', pp[0], (q, lx) => { q.ax = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100, -90, 90)); }, (q) => Math.round(q.ax || 0) + '%');
       } else if (o.shape === 'tri') {
         const pp = O.polyPoints(o);
-        add('tp', pp[0], (q, lx) => { q.tx = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100, -100, 100)); }, (q) => Math.round(q.tx || 0) + '%');
+        add('tp', pp[0], (q, lx) => { q.ax = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100, -100, 100)); }, (q) => Math.round(q.ax || 0) + '%');
       } else if (o.shape === 'para') {
         const sk = o.skew == null ? 30 : o.skew;
         add('sk', [o.x + o.w / 2 + (sk / 100) * o.w / 2, o.y], (q, lx) => { q.skew = Math.round(clampN(((2 * (lx - (q.x + q.w / 2))) / q.w) * 100, -80, 80)); }, (q) => Math.round(q.skew) + '%');
@@ -159,7 +159,7 @@
         q.gr = Math.round(clampN((Math.hypot(nx, ny) - rootQ) * rxq - offc, 0, 200));
       }, (q) => Math.round(q.gr || 0) + ' px');
     }
-    if (t === 'arrow' && !o.dim && o.pts.length === 2 && o.head !== 'block') {
+    if (t === 'arrow' && !o.dim && o.pts.length === 2 && o.head !== 'block' && o.head !== 'none') {
       const p0 = [o.x + o.pts[0][0], o.y + o.pts[0][1]], p1 = [o.x + o.pts[1][0], o.y + o.pts[1][1]];
       const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, ux = (p1[0] - p0[0]) / len, uy = (p1[1] - p0[1]) / len;
       const base = Math.max(10, o.sw * 4.5), hs = Math.min(len * 0.6, base * (o.hsc || 1));
@@ -240,14 +240,19 @@
       const a = [o.x + o.pts[0][0], o.y + o.pts[0][1]], b = [o.x + o.pts[1][0], o.y + o.pts[1][1]];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len, bd = o.bend || 0, bs = o.bsk || 0;
       const C = [(a[0] + b[0]) / 2 + nx * bd * len + ((b[0] - a[0]) / len) * bs * len, (a[1] + b[1]) / 2 + ny * bd * len + ((b[1] - a[1]) / len) * bs * len];
-      add('bend', [0.25 * a[0] + 0.5 * C[0] + 0.25 * b[0], 0.25 * a[1] + 0.5 * C[1] + 0.25 * b[1]], (q, lx, ly, wx, wy, e) => {
+      // the handle sits a little beside the curve's middle so it never hides under the rotation centre
+      const boff = 26 / z, bsg = 1;
+      add('bend', [0.25 * a[0] + 0.5 * C[0] + 0.25 * b[0] + nx * boff * bsg, 0.25 * a[1] + 0.5 * C[1] + 0.25 * b[1] + ny * boff * bsg], (q, lx0, ly0, wx, wy, e) => {
+        const A0 = [q.x + q.pts[0][0], q.y + q.pts[0][1]], B0 = [q.x + q.pts[1][0], q.y + q.pts[1][1]];
+        const L0 = Math.hypot(B0[0] - A0[0], B0[1] - A0[1]) || 1;
+        const lx = lx0 - (-(B0[1] - A0[1]) / L0) * boff * bsg, ly = ly0 - ((B0[0] - A0[0]) / L0) * boff * bsg;
         const A = [q.x + q.pts[0][0], q.y + q.pts[0][1]], B = [q.x + q.pts[1][0], q.y + q.pts[1][1]];
         const L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, NX = -(B[1] - A[1]) / L, NY = (B[0] - A[0]) / L;
         const cm = [2 * lx - 0.5 * (A[0] + B[0]), 2 * ly - 0.5 * (A[1] + B[1])];
         const rx = cm[0] - (A[0] + B[0]) / 2, ry = cm[1] - (A[1] + B[1]) / 2;
         q.bend = Math.round(clampN((rx * NX + ry * NY) / L, -1.5, 1.5) * 100) / 100;
         q.bsk = Math.round(clampN((rx * NY - ry * NX) / L, -1.5, 1.5) * 100) / 100;
-        if (e && e.shiftKey) { q.bend = 0; q.bsk = 0; }   // Shift keeps the line straight
+        if (e && e.shiftKey) q.bsk = 0;   // Shift: the handle moves straight across the line (no sideways shift)
       }, (q) => Math.round((q.bend || 0) * 100) + '% / ' + Math.round((q.bsk || 0) * 100) + '%');
     }
     if (t === 'polygon' && o.shape === 'plus') {
@@ -256,9 +261,13 @@
       add('thh', [o.x + o.w, cy + (o.h * thh2) / 2], (q, lx, ly, wx, wy, e) => { const v = Math.round(clampN((2 * (ly - (q.y + q.h / 2)) / q.h) * 100, 10, 90)); q.thh = v; if (!(e && e.ctrlKey)) q.thv = v; }, (q) => Math.round(q.thh == null ? (q.th == null ? 34 : q.th) : q.thh) + '%');
     }
     if (t === 'polygon' && o.shape === 'barrow') {
-      const bw = clampN((o.bw == null ? 50 : o.bw) / 100, 0.1, 0.95), hl = clampN((o.hl == null ? 45 : o.hl) / 100, 0.1, 0.8);
+      const bw = clampN((o.bw == null ? 50 : o.bw) / 100, 0.1, 0.95), hl = clampN((o.hl == null ? 45 : o.hl) / 100, 0.1, 0.8), hw = clampN((o.hw == null ? 100 : o.hw) / 100, 0.2, 1);
       add('bw', [o.x + o.w * 0.12, cy - (o.h * bw) / 2], (q, lx, ly) => { q.bw = Math.round(clampN((2 * Math.abs(ly - (q.y + q.h / 2)) / q.h) * 100, 10, 95)); }, (q) => Math.round(q.bw) + '%');
-      add('hl', [o.x + o.w - o.w * hl, o.y], (q, lx) => { q.hl = Math.round(clampN(((q.x + q.w - lx) / q.w) * 100, 10, 80)); }, (q) => Math.round(q.hl) + '%');
+      // the head corner moves freely: sideways = head length, up / down = head height
+      add('hl', [o.x + o.w - o.w * hl, cy - (o.h * hw) / 2], (q, lx, ly) => {
+        q.hl = Math.round(clampN(((q.x + q.w - lx) / q.w) * 100, 10, 80));
+        q.hw = Math.round(clampN((2 * Math.abs(ly - (q.y + q.h / 2)) / q.h) * 100, 20, 100));
+      }, (q) => Math.round(q.hl) + '% / ' + Math.round(q.hw == null ? 100 : q.hw) + '%');
     }
     if (t === 'polygon' && o.shape === 'crescent') {
       add('cut', [cx + (o.w / 2) * 0.1, cy], (q, lx) => { q.cut = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100 + 40, 5, 95)); }, (q) => Math.round(q.cut) + '%');
@@ -474,6 +483,15 @@
     PV.viewer.requestRender();
     return true;
   };
+  // double click on a handle (any tool): bend handle -> straight line, pivot -> back to the centre
+  OE.handleDbl = (pt) => {
+    const d = doc(), one = OE.single();
+    if (!one) return false;
+    const hh = hitHandle(one, pt, d.zoom);
+    if (hh && hh.p && hh.p.gh === 'bend' && one.type === 'arrow') { one.bend = 0; one.bsk = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
+    if (hh && hh.id === 'pivot') { one.pivot = null; O.sync(one); d.commit('pivot'); PV.viewer.requestRender(); return true; }
+    return false;
+  };
   OE.dblClick = (pt) => {
     const d = doc();
     const z = d.zoom;
@@ -481,7 +499,7 @@
     if (one && one.type === 'pen' && OE.penDbl(pt)) return true;
     if (one) {
       const hh = hitHandle(one, pt, z);
-      if (hh && hh.id === 'bend' && one.type === 'arrow') { one.bend = 0; one.bsk = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
+      if (hh && hh.p && hh.p.gh === 'bend' && one.type === 'arrow') { one.bend = 0; one.bsk = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
       if (hh && hh.id === 'pivot') { one.pivot = null; O.sync(one); d.commit('pivot'); PV.viewer.requestRender(); return true; }
     }
     for (let i = d.objects.length - 1; i >= 0; i--) {
@@ -1223,11 +1241,20 @@
     const wrap = h('div');
     const rebuild = () => { PV.tools.renderPanel(); PV.viewer.requestRender(); };
     const F = O.frameOf(img);
-    const cands = d.objects.filter((q) => OE.frameOk(q, img));
+    const FRAME_SUBS = ['rect', 'tri', 'trap', 'para', 'rhomb', 'polygon', 'star', 'ellipse', 'heart', 'plus', 'crescent', 'cloud', 'flower', 'cog', 'barrow'];
+    // the list holds the closed shapes of the Shape tool: choosing one makes a new frame of that kind around the picture
     wrap.appendChild(ui().select({
-      label: t('frame_shape'), value: F ? F.id : '',
-      options: [{ v: '', l: '—' }].concat(cands.map((q) => ({ v: q.id, l: `${d.objects.indexOf(q) + 1} · ${typeName(q)}` }))),
-      onChange: (v) => { OE.mutate((q) => { q.frame = v || null; }); d.commit('frame'); rebuild(); },
+      label: t('frame_shape'), value: '',
+      options: [{ v: '', l: F ? '✔ ' + typeName(F) : '—' }].concat(FRAME_SUBS.map((s) => ({ v: s, l: t('sub_' + s) }))),
+      onChange: (v) => {
+        if (!v) return;
+        const o = PV.tools.makeFrameShape(v, img);
+        if (!o) return;
+        const i = d.objects.indexOf(img);
+        d.objects.splice(Math.max(0, i), 0, o);   // just under the picture
+        OE.mutate((q) => { q.frame = o.id; });
+        d.commit('frame'); rebuild();
+      },
     }).el);
     wrap.appendChild(ui().btn({ label: OE.framePick ? t('frame_picking') : t('frame_pick'), icon: 'select', cls: OE.framePick ? 'on' : '', onClick: () => {
       OE.framePick = OE.framePick ? null : img.id; PV.viewer.canvas.style.cursor = OE.framePick ? 'crosshair' : ''; if (OE.framePick) PV.ui.toast(t('frame_pick_hint')); PV.tools.renderPanel();

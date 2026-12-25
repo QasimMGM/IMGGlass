@@ -377,13 +377,14 @@
         icon: 'line', title: t('straighten') + ' — ' + t('straighten_hint'), cls: 'icononly mini' + (sz.mode === 'straighten' ? ' on' : ''),
         onClick: () => { sz.mode = sz.mode === 'straighten' ? null : 'straighten'; stBtn.classList.toggle('on', sz.mode === 'straighten'); if (sz.mode) PV.ui.toast(t('straighten_hint')); },
       });
-      ang.el.querySelector('.srow').appendChild(stBtn); // the small straighten button sits at the end of the angle line
+      const stRow = ui().field(t('straighten'), stBtn); // a named row: the label first, then the button
       const op = (m) => () => { sz.m = mulM(m, sz.m); mark('rotate'); };
       flipBtns.h = ib('fliph', t('flip_h'), op([-1, 0, 0, 1]));
       flipBtns.v = ib('flipv', t('flip_v'), op([1, 0, 0, -1]));
       const rotSec = ui().section(t('rotate_flip'),
         h('div', { class: 'btnrow' }, ib('rotl', t('rotate_left'), op([0, -1, 1, 0])), ib('rotr', t('rotate_right'), op([0, 1, -1, 0])), flipBtns.h, flipBtns.v),
         ang.el,
+        stRow,
         rbg.el,
         bar('rotate'));
       // four connected tabs: size / crop / trim edges / rotate & flip (the unit row is shared by size and crop)

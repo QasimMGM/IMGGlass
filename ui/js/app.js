@@ -112,7 +112,7 @@
       await loadFolder(path);
       A.switchDoc(d);
       A.setMode('view');
-      if (PV.settings.data.timingLog && timing) {
+      if (false && timing) {
         const msg = t('timing_msg', timing.read, timing.decode, tWait, Math.round(performance.now() - tOpen), timing.mb, timing.px);
         console.log('[IMGGlass timing]', msg);
         PV.ui.toast(msg);
@@ -231,7 +231,7 @@
         if (!pc || seq !== navSeq) return;
         PV.viewer.pending = { canvas: pc };
         PV.viewer.requestRender();
-        if (S.data.timingLog) console.log('[IMGGlass timing] preview', Math.round(performance.now() - t0), 'ms', pc.width + 'x' + pc.height);
+        if (false) console.log('[IMGGlass timing] preview', Math.round(performance.now() - t0), 'ms', pc.width + 'x' + pc.height);
       });
     }
     const go = async () => {

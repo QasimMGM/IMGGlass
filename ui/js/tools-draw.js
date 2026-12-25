@@ -65,7 +65,7 @@
 
   // defaults of the parameters of the newer tools; changes are remembered for the next shape of the session
   const PM = {
-    carrow: { bend: 35 }, barrow: { bw: 50, hl: 45, dbl: false }, brace: { style: 'curly' }, mark: { kind: 'check', ring: false },
+    carrow: { bend: 35 }, barrow: { bw: 50, hl: 45, hw: 100, bb: 0, dbl: false }, brace: { style: 'curly' }, mark: { kind: 'check', ring: false },
     scale: { segs: 4 }, fx: { mode: 'blur', amt: 12, shape: 'rect' }, spot: { dim: 65, shape: 'rect', feather: 0 },
     plus: { thv: 34, thh: 34 }, crescent: { cut: 40, ir: 85 }, cloud: { bumps: 8, pf: 18 }, flower: { n: 8, dep: 45 },
     wave: { per: 3, style: 'wave' }, grid: { cols: 4, rows: 4 }, pbar: { val: 65, round: true, txt: true },
@@ -80,7 +80,7 @@
     const sub = draw.sub;
     const type = typeOf(sub);
     const o = base(type);
-    if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (sub === 'trap') { o.shape = 'trap'; o.top = draw.top; o.skew = draw.tskew; } if (sub === 'para') { o.shape = 'para'; o.skew = draw.pskew; } if (sub === 'rhomb') { o.shape = 'rhomb'; o.lv = draw.rlv; o.rv = draw.rrv; o.tx = draw.rtx; } if (sub === 'tri') { o.shape = 'tri'; o.tx = draw.ttx || 0; } }
+    if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (sub === 'trap') { o.shape = 'trap'; o.top = draw.top; o.skew = draw.tskew; } if (sub === 'para') { o.shape = 'para'; o.skew = draw.pskew; } if (sub === 'rhomb') { o.shape = 'rhomb'; o.lv = draw.rlv; o.rv = draw.rrv; o.ax = draw.rtx; } if (sub === 'tri') { o.shape = 'tri'; o.ax = draw.ttx || 0; } }
     if (type === 'polygon' && POLY_SHAPES.includes(sub)) { o.shape = sub; Object.assign(o, PM[sub] || {}); }
     if (['brace', 'mark', 'scale', 'fx', 'spot', 'cloud', 'wave', 'grid', 'pbar'].includes(type)) Object.assign(o, PM[type]);
     if (type === 'brace' || type === 'wave' || type === 'grid' || type === 'mark') { o.strokeOn = true; o.fillOn = false; if (o.sw < 3) o.sw = 4; }
@@ -116,6 +116,24 @@
     creating = { o, type, start: pt, last: pt };
     doc().objects.push(o);
   }
+
+  // a ready closed shape for a picture frame: same box and turn as the picture
+  T.makeFrameShape = (sub, img) => {
+    const type = typeOf(sub);
+    if (!['rect', 'ellipse', 'polygon', 'cloud', 'cog'].includes(type)) return null;
+    const keep = draw.sub; draw.sub = sub;
+    try {
+      const o = base(type);
+      if (type === 'polygon') { o.sides = draw.sides; o.star = sub === 'star'; o.inner = draw.inner; if (sub === 'trap') { o.shape = 'trap'; o.top = draw.top; o.skew = draw.tskew; } if (sub === 'para') { o.shape = 'para'; o.skew = draw.pskew; } if (sub === 'rhomb') { o.shape = 'rhomb'; o.lv = 0; o.rv = 0; o.ax = 0; } if (sub === 'tri') { o.shape = 'tri'; o.ax = 0; } }
+      if (type === 'polygon' && POLY_SHAPES.includes(sub)) { o.shape = sub; Object.assign(o, PM[sub] || {}); }
+      if (type === 'cloud') Object.assign(o, PM.cloud);
+      if (type === 'rect') o.radius = draw.radius;
+      if (type === 'cog') Object.assign(o, draw.cg);
+      o.fillOn = true; o.strokeOn = true;
+      ['x', 'y', 'w', 'h', 'tx', 'ty', 'rot', 'skx', 'sky', 'flx', 'fly', 'pivot'].forEach((p) => { o[p] = img[p]; });
+      return o;
+    } finally { draw.sub = keep; }
+  };
 
   // press = the spot to magnify (tip of the arm); the lens centre follows the pointer
   function placeLens(o, tip, centre) {
@@ -255,7 +273,7 @@
   const SHAPE_OPTS = [['rect', 'fx_rect'], ['round', 'fx_round'], ['ellipse', 'fx_ellipse']];
   const SPECS = {
     carrow: [{ k: 'bend', label: 'bend', min: -100, max: 100, unit: '%', obj: (g) => Math.round((g('bend') || 0) * 100), conv: (v) => v / 100 }],
-    barrow: [{ k: 'bw', label: 'ba_shaft', min: 10, max: 95, unit: '%' }, { k: 'hl', label: 'ba_head', min: 10, max: 80, unit: '%' }, { k: 'dbl', label: 'ba_double', chk: true }],
+    barrow: [{ k: 'bw', label: 'ba_shaft', min: 10, max: 95, unit: '%' }, { k: 'hl', label: 'ba_head', min: 10, max: 80, unit: '%' }, { k: 'hw', label: 'ba_headw', min: 20, max: 100, unit: '%' }, { k: 'bb', label: 'ba_bend', min: -100, max: 100, unit: '%' }, { k: 'dbl', label: 'ba_double', chk: true }],
     brace: [{ k: 'style', label: 'brace_style', sel: [['curly', 'brace_curly'], ['square', 'brace_square'], ['round', 'brace_round']] }],
     mark: [{ k: 'kind', label: 'mark_kind', sel: [['check', 'mark_check'], ['cross', 'mark_cross']] }, { k: 'ring', label: 'mark_ring', chk: true }],
     scale: [{ k: 'unit', label: 'dim_unit', sel: [['px', 'px'], ['mm', 'mm'], ['cm', 'cm'], ['in', 'in'], ['custom', 'dim_custom']], raw: true }, { k: 'dec', label: 'dim_dec', min: 0, max: 3 }, { k: 'fs', label: 'dim_fs', min: 8, max: 120, unit: 'px' }, { k: 'segs', label: 'scale_segs', min: 1, max: 12 }],
@@ -308,9 +326,9 @@
       wrap.appendChild(ui().slider({ label: t('trap_top'), min: 0, max: 100, value: Math.round(o.top * 100), unit: '%', onInput: (v) => { draw.top = v / 100; OE.mutate((q) => { q.top = v / 100; }); }, onChange: () => OE.commit('edit') }).el);
       wrap.appendChild(ui().slider({ label: t('trap_skew'), min: -100, max: 100, value: Math.round(o.skew || 0), unit: '%', onInput: (v) => { draw.tskew = v; OE.mutate((q) => { q.skew = v; }); }, onChange: () => OE.commit('edit') }).el);
     } else if (o.type === 'polygon' && o.shape === 'tri') {
-      wrap.appendChild(ui().slider({ label: t('tri_apex'), min: -100, max: 100, value: Math.round(o.tx || 0), unit: '%', onInput: (v) => { draw.ttx = v; OE.mutate((q) => { q.tx = v; }); }, onChange: () => OE.commit('edit') }).el);
+      wrap.appendChild(ui().slider({ label: t('tri_apex'), min: -100, max: 100, value: Math.round(o.ax || 0), unit: '%', onInput: (v) => { draw.ttx = v; OE.mutate((q) => { q.ax = v; }); }, onChange: () => OE.commit('edit') }).el);
     } else if (o.type === 'polygon' && o.shape === 'rhomb') {
-      [['lv', 'rh_left', 'rlv'], ['rv', 'rh_right', 'rrv'], ['tx', 'rh_top', 'rtx']].forEach(([k, lab, mem]) => wrap.appendChild(ui().slider({ label: t(lab), min: -90, max: 90, value: Math.round(o[k] || 0), unit: '%', onInput: (v) => { draw[mem] = v; OE.mutate((q) => { q[k] = v; }); }, onChange: () => OE.commit('edit') }).el));
+      [['lv', 'rh_left', 'rlv'], ['rv', 'rh_right', 'rrv'], ['ax', 'rh_top', 'rtx']].forEach(([k, lab, mem]) => wrap.appendChild(ui().slider({ label: t(lab), min: -90, max: 90, value: Math.round(o[k] || 0), unit: '%', onInput: (v) => { draw[mem] = v; OE.mutate((q) => { q[k] = v; }); }, onChange: () => OE.commit('edit') }).el));
     } else if (o.type === 'polygon' && o.shape === 'para') {
       wrap.appendChild(ui().slider({ label: t('trap_skew'), min: -80, max: 80, value: Math.round(o.skew), unit: '%', onInput: (v) => { draw.pskew = v; OE.mutate((q) => { q.skew = v; }); }, onChange: () => OE.commit('edit') }).el);
     } else if (o.type === 'polygon') {
@@ -366,7 +384,7 @@
       } }));
     } else if (o.type === 'arrow') wrap.appendChild(ui().select({
       label: t('arrow_head'), value: o.head, onChange: (v) => { draw.head = v; changeAll((q) => { q.head = v; }); },
-      options: [{ v: 'none', l: t('ah_none') }, { v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }],
+      options: [{ v: 'none', l: t('ah_none') }, { v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }],
     }).el);
     if (o.type === 'arrow' && !o.dim && o.head !== 'block' && o.head !== 'none') {
       const filled = o.head === 'single' || o.head === 'double';
@@ -438,7 +456,7 @@
         if (['spiral', 'polar', 'cog', 'qr'].includes(s)) opts.appendChild(paramOptions(s, (k) => MEMO[s]()[k], (k, v) => { MEMO[s]()[k] = v; }, () => {}));
         if (s === 'lens') opts.appendChild(paramOptions('lens', (k) => (k === 'mag' ? draw.lensMag : draw.lensAw), (k, v) => { if (k === 'mag') draw.lensMag = v; else draw.lensAw = v; }, () => {}));
         if (s === 'dim') opts.appendChild(dimOptions((k) => draw.dim[k], () => {}, () => {}, true));
-        if (s === 'line') opts.appendChild(ui().select({ label: t('arrow_head'), value: draw.head, onChange: (v) => { draw.head = v; }, options: [{ v: 'none', l: t('ah_none') }, { v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }, { v: 'block', l: t('ah_block') }] }).el);
+        if (s === 'line') opts.appendChild(ui().select({ label: t('arrow_head'), value: draw.head, onChange: (v) => { draw.head = v; }, options: [{ v: 'none', l: t('ah_none') }, { v: 'single', l: t('ah_single') }, { v: 'double', l: t('ah_double') }, { v: 'open', l: t('ah_open') }, { v: 'openboth', l: t('ah_openboth') }] }).el);
         if (s === 'arc') {
           opts.appendChild(ui().select({ label: t('arc_mode'), value: draw.arcMode, onChange: (v) => { draw.arcMode = v; }, options: [{ v: 'open', l: t('arc_open') }, { v: 'chord', l: t('arc_chord') }, { v: 'pie', l: t('arc_pie') }] }).el);
           opts.appendChild(ui().slider({ label: t('arc_start'), min: 0, max: 360, value: draw.a1, unit: '°', onInput: (v) => { draw.a1 = v; } }).el);
@@ -469,7 +487,11 @@
     },
     refresh() { T.renderPanel(); },
     pointerDown(pt, e) {
-      if (!pen.obj && draw.sub !== 'select' && PV.settings.mouseIs('drawSelectTool', e, 'Click')) { draw.sub = 'select'; T.renderPanel(); }
+      if (draw.sub !== 'select' && PV.settings.mouseIs('drawSelectTool', e, 'Click')) {
+        if (pen.obj) penFinish(false);   // a path in progress is finished first, then the select tool takes over
+        draw.sub = 'select'; T.renderPanel(); PV.viewer.requestRender();
+        return true;
+      }
       if (!pen.obj && OE.pointerDown(pt, e, { onlyHandles: draw.sub !== 'select' })) return true;
       if (draw.sub === 'select') return true;
       if (draw.sub === 'pen') return penDown(pt);
@@ -497,7 +519,7 @@
       PV.viewer.canvas.style.cursor = c || (draw.sub === 'select' ? 'default' : 'crosshair');
       if (pen.obj) { pen.cursor = pt; PV.viewer.requestRender(); }
     },
-    dblClick(pt, e) { if (pen.obj) { pen.obj.anchors.pop(); penFinish(false); return; } if (OE.penDbl(pt)) return; if (draw.sub === 'select') OE.dblClick(pt, e); },
+    dblClick(pt, e) { if (pen.obj) { pen.obj.anchors.pop(); penFinish(false); return; } if (OE.penDbl(pt)) return; if (OE.handleDbl(pt)) return; if (draw.sub === 'select') OE.dblClick(pt, e); },
     key(e) {
       if (pen.obj && (e.key === 'Enter')) { penFinish(false); return true; }
       if (pen.obj && e.key === 'Escape') { pen.obj = null; PV.viewer.requestRender(); return true; }
@@ -531,7 +553,7 @@
   // ======================= Text =======================
   const textState = { pendingFocus: false, tw: 3, th: 3, box: 'none' };
   // look of a text box when it is switched on for the first time (soft yellow note with dark text)
-  const BOX_LOOK = { bgOn: true, bg: '#fff3b0', fill: '#1a1a1a', pad: 14, bline: true, bcol: '#1a1a1a', bsw: 3, _boxInit: true };
+  const BOX_LOOK = { bgOn: true, bg: '#ffffff', fill: '#000000', pad: 14, bline: true, bcol: '#000000', bsw: 3, _boxInit: true };
 
   function newText(pt, width) {
     const s = st();
@@ -578,7 +600,7 @@
   function boxSection(txt) {
     const shape = ui().select({
       label: t('box_shape'), value: txt ? txt.box : textState.box,
-      options: [{ v: 'none', l: t('box_none') }, { v: 'rect', l: t('box_rect') }, { v: 'round', l: t('box_round') }, { v: 'ellipse', l: t('box_ellipse') }],
+      options: [{ v: 'none', l: t('box_none') }, { v: 'rect', l: t('box_rect') }, { v: 'round', l: t('box_round') }, { v: 'ellipse', l: t('box_ellipse') }, { v: 'cloud', l: t('box_cloud') }],
       onChange: (v) => {
         textState.box = v;   // the last chosen shape is also the shape of the next text box
         if (!txt) { T.renderPanel(); return; }
@@ -640,6 +662,10 @@
       const size = ui().num({ label: t('font_size'), value: tbl.size, min: 6, max: 300, onChange: (v) => { OE.mutate((q) => { q.size = v; }); OE.commit('font size'); } });
       body.appendChild(ui().section(t('font'), fonts.el, size.el));
     } else {
+      body.appendChild(ui().btn({ label: t('insert_text'), icon: 'text', onClick: () => {
+        const d = doc(), r = PV.viewer.canvas.getBoundingClientRect(), c = PV.viewer.toImage({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+        newText({ x: U.clamp(c.x - 180, 0, Math.max(0, d.w - 360)), y: U.clamp(c.y - 30, 0, Math.max(0, d.h - 60)) }, 0);
+      } }));
       body.appendChild(h('div', { class: 'hint' }, t('text_hint')));
       body.appendChild(boxSection(null));
       const rows = ui().num({ label: t('rows'), value: textState.th, min: 1, max: 20, onChange: (v) => { textState.th = v; } });
@@ -660,18 +686,26 @@
     tabbedPanel(body0, body);
   }
 
+  // back to the select tool of the shape section (right button / Esc)
+  function exitToSelect() {
+    draw.sub = 'select'; draw.tab = 'props';
+    PV.tools.registry.draw.openSection('draw', true);
+    T.renderPanel(); PV.viewer.requestRender();
+  }
+
   T.register({
     id: 'text', icon: 'text', title: 'tool_text', cursor: 'text',
     panel: textPanel,
     refresh() { T.renderPanel(); },
     dblClick(pt, e) { OE.dblClick(pt, e); },
     pointerDown(pt, e) {
-      // right button: behave as the select-and-move tool instead of creating text
-      if (PV.settings.mouseIs('drawSelectTool', e, 'Click')) return OE.pointerDown(pt, e);
+      // right button: leave the text tool for the select tool
+      if (PV.settings.mouseIs('drawSelectTool', e, 'Click')) { exitToSelect(); return true; }
       if (OE.pointerDown(pt, e, { noMarquee: true })) return true;
-      textState.create = { start: pt };
+      textState.create = { start: pt, cur: null };
       return true;
     },
+    key(e) { if (e.key === 'Escape') { exitToSelect(); return true; } return false; },
     pointerMove(pt, e) {
       if (OE.drag) { OE.pointerMove(pt, e); return; }
       if (textState.create) { textState.create.cur = pt; PV.viewer.requestRender(); }
@@ -681,8 +715,10 @@
       const c = textState.create;
       textState.create = null;
       if (!c) return;
-      const w = Math.abs(pt.x - c.start.x) * doc().zoom < 20 ? 0 : Math.abs(pt.x - c.start.x);
-      newText({ x: Math.min(c.start.x, pt.x), y: c.start.y }, w);
+      // a plain click creates nothing (it only clears the selection); a text box is made by dragging its width
+      const dw = Math.abs(pt.x - c.start.x) * doc().zoom;
+      if (dw < 20) { OE.setSel([]); PV.viewer.requestRender(); T.renderPanel(); return; }
+      newText({ x: Math.min(c.start.x, pt.x), y: c.start.y }, Math.abs(pt.x - c.start.x));
     },
     hover(pt, e) { PV.viewer.canvas.style.cursor = OE.hover(pt, e) || 'text'; },
     drawOverlay(ctx, d, z) {

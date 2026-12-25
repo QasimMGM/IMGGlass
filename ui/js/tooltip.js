@@ -4,11 +4,7 @@
   const DELAYS = { instant: 30, fast: 150, normal: 350 };
   let tip = null, timer = null, cur = null;
 
-  const delay = () => {
-    let k = 'fast';
-    try { k = (PV.settings && PV.settings.data && PV.settings.data.tipDelay) || 'fast'; } catch (e) { /* default */ }
-    return DELAYS[k] == null ? DELAYS.fast : DELAYS[k];
-  };
+  const delay = () => DELAYS.fast;   // fixed: quick
   const el = () => {
     if (!tip) { tip = document.createElement('div'); tip.id = 'pvtip'; document.body.appendChild(tip); }
     return tip;

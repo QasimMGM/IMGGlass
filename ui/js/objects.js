@@ -111,13 +111,14 @@
   O.fontStr = (o) => `${o.italic ? 'italic ' : ''}${o.bold ? 'bold ' : ''}${o.size}px "${o.font}", "Segoe UI", Tahoma, Arial, sans-serif`;
 
   // an oval text box keeps the words away from its curved sides
-  O.textInset = (o) => (o.box === 'ellipse' ? o.w * 0.13 : 0);
+  const oval = (o) => o.box === 'ellipse' || o.box === 'cloud';
+  O.textInset = (o) => (oval(o) ? o.w * 0.13 : 0);
 
   // ----- text box: outline point for a base position given as fractions of the box, and the arms in object space -----
   O.boxSnap = (o, fx, fy) => {
     const w = o.w, h = o.h;
     let px = fx * w, py = fy * h;
-    if (o.box === 'ellipse') {
+    if (oval(o)) {
       let dx = (px - w / 2) / (w / 2), dy = (py - h / 2) / (h / 2);
       const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
       px = w / 2 + (w / 2) * dx; py = h / 2 + (h / 2) * dy;
@@ -132,7 +133,7 @@
   O.armSlot = (o, i) => { const s = O.boxSnap(o, i === 0 ? 0.28 : 0.72, 1); return { f: [s[0], s[1]], p: [s[2], s[3]] }; };
   O.insideBox = (o, x, y, margin) => {
     const m = margin || 0;
-    if (o.box === 'ellipse') { const dx = (x - (o.x + o.w / 2)) / (o.w / 2 + m || 1), dy = (y - (o.y + o.h / 2)) / (o.h / 2 + m || 1); return dx * dx + dy * dy <= 1; }
+    if (oval(o)) { const dx = (x - (o.x + o.w / 2)) / (o.w / 2 + m || 1), dy = (y - (o.y + o.h / 2)) / (o.h / 2 + m || 1); return dx * dx + dy * dy <= 1; }
     return x >= o.x - m && x <= o.x + o.w + m && y >= o.y - m && y <= o.y + o.h + m;
   };
   O.armPts = (o, arm) => {
@@ -140,7 +141,17 @@
     return { a: [a[2], a[3]], b: [b[2], b[3]], t: [o.x + arm.t[0], o.y + arm.t[1]] };
   };
   O.boxPath = (ctx, o) => {
-    if (o.box === 'ellipse') ctx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.abs(o.w / 2), Math.abs(o.h / 2), 0, 0, Math.PI * 2);
+    if (o.box === 'cloud') {
+      const cx = o.x + o.w / 2, cy = o.y + o.h / 2, rx = Math.abs(o.w / 2), ry = Math.abs(o.h / 2), n = 9, pf = 0.14, ri = 1 - pf;
+      const P = (a, f) => [cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f];
+      let p = P(-Math.PI / 2, ri); ctx.moveTo(p[0], p[1]);
+      for (let i = 1; i <= n; i++) {
+        const a0 = -Math.PI / 2 + ((i - 1) / n) * Math.PI * 2, a1 = -Math.PI / 2 + (i / n) * Math.PI * 2;
+        const c = P((a0 + a1) / 2, ri + pf * 1.9), e = P(a1, ri);
+        ctx.quadraticCurveTo(c[0], c[1], e[0], e[1]);
+      }
+      ctx.closePath();
+    } else if (o.box === 'ellipse') ctx.ellipse(o.x + o.w / 2, o.y + o.h / 2, Math.abs(o.w / 2), Math.abs(o.h / 2), 0, 0, Math.PI * 2);
     else if (o.box === 'round') ctx.roundRect(o.x, o.y, o.w, o.h, Math.min(o.boxR, o.w / 2, o.h / 2));
     else ctx.rect(o.x, o.y, o.w, o.h);
   };
@@ -175,7 +186,7 @@
     ctx.restore();
     const lh = o.size * o.lh;
     const content = Math.max(lh, lines.length * lh);
-    o.h = Math.max((o.box === 'ellipse' ? content * 1.3 : content) + 2 * o.pad, o.box && o.box !== 'none' ? (o.minH || 0) : 0);
+    o.h = Math.max((oval(o) ? content * 1.3 : content) + 2 * o.pad, o.box && o.box !== 'none' ? (o.minH || 0) : 0);
     return { lines, lh, oy: (o.h - 2 * o.pad - lines.length * lh) / 2 };
   };
 
@@ -275,11 +286,26 @@
       const x = o.x, y = o.y, X = o.x + o.w, Y = o.y + o.h, l = cx - aw / 2, r = cx + aw / 2, t = cy - ah / 2, b = cy + ah / 2;
       return [[l, y], [r, y], [r, t], [X, t], [X, b], [r, b], [r, Y], [l, Y], [l, b], [x, b], [x, t], [l, t]];
     }
-    // block arrow (pointing right; rotate the object to turn it)
+    // block arrow (pointing right; rotate the object to turn it); head length hl, head height hw, optional bend bb
     const bw = Math.max(0.1, Math.min(0.95, (o.bw == null ? 50 : o.bw) / 100)), hl = Math.max(0.1, Math.min(0.8, (o.hl == null ? 45 : o.hl) / 100));
-    const sh = (o.h * bw) / 2, hlen = Math.min(o.w * hl, o.w * (o.dbl ? 0.5 : 1)), x = o.x, y = o.y, X = o.x + o.w, Y = o.y + o.h;
-    if (o.dbl) return [[x, cy], [x + hlen, y], [x + hlen, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x + hlen, cy + sh], [x + hlen, Y]];
-    return [[x, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x, cy + sh]];
+    const hh = (o.h * Math.max(0.2, Math.min(1, (o.hw == null ? 100 : o.hw) / 100))) / 2;
+    const sh = Math.min(hh, (o.h * bw) / 2), hlen = Math.min(o.w * hl, o.w * (o.dbl ? 0.5 : 1)), x = o.x, y = cy - hh, X = o.x + o.w, Y = cy + hh;
+    let pts = o.dbl
+      ? [[x, cy], [x + hlen, y], [x + hlen, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x + hlen, cy + sh], [x + hlen, Y]]
+      : [[x, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x, cy + sh]];
+    const bb = Math.max(-100, Math.min(100, o.bb || 0)) / 100;
+    if (bb) {
+      // bend: wrap the straight arrow around a circular arc, then refit it into the box so handles and hit-tests stay valid
+      const dense = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], q = pts[(i + 1) % pts.length], n = 14;
+        for (let k = 0; k < n; k++) dense.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+      }
+      const th = bb * 1.6, R = o.w / th;
+      const bent = dense.map((p) => { const s = p[0] - cx, v = p[1] - cy, ph = s / R; return [R * Math.sin(ph) - v * Math.sin(ph), R * (1 - Math.cos(ph)) + v * Math.cos(ph)]; });
+      return fitTo(bent, o);
+    }
+    return pts;
   }
 
   function polyPoints(o) {
@@ -290,12 +316,12 @@
     }
     if (o.shape === 'heart' || o.shape === 'crescent' || o.shape === 'flower' || o.shape === 'plus' || o.shape === 'barrow') return shapePts(o);
     if (o.shape === 'tri') {
-      const g = Math.max(-100, Math.min(100, o.tx || 0)) / 100;
+      const g = Math.max(-100, Math.min(100, o.ax || 0)) / 100;
       return [[o.x + o.w / 2 + g * o.w / 2, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]];
     }
     if (o.shape === 'rhomb') {
       const cx = o.x + o.w / 2, cy = o.y + o.h / 2, g = (v) => Math.max(-90, Math.min(90, v || 0)) / 100;
-      return [[cx + g(o.tx) * o.w / 2, o.y], [o.x + o.w, cy + g(o.rv) * o.h / 2], [cx, o.y + o.h], [o.x, cy + g(o.lv) * o.h / 2]];
+      return [[cx + g(o.ax) * o.w / 2, o.y], [o.x + o.w, cy + g(o.rv) * o.h / 2], [cx, o.y + o.h], [o.x, cy + g(o.lv) * o.h / 2]];
     }
     if (o.shape === 'para') {
       const d = Math.abs(o.skew == null ? 30 : o.skew) / 100 * o.w;
