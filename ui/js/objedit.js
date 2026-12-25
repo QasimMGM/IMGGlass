@@ -279,14 +279,6 @@
         q.hl = Math.round(clampN(((q.x + q.w - lx) / q.w) * 100, 10, 80));
         q.hw = Math.round(clampN((2 * Math.abs(ly - (q.y + q.h / 2)) / q.h) * 100, 20, 100));
       }, (q) => Math.round(q.hl) + '% / ' + Math.round(q.hw == null ? 100 : q.hw) + '%');
-      // bend handle (same behaviour as the Line's): sits beside the middle of the centre line, moves freely,
-      // Shift keeps it on a straight path (bend only), double click straightens the arrow
-      const bm = O.barrowMid(o), boffB = 26 / z;
-      add('bbend', [bm[0], bm[1] + boffB], (q, lx0, ly0, wx, wy, e) => {
-        const tx = lx0, ty = ly0 - boffB, cx2 = q.x + q.w / 2, cy2 = q.y + q.h / 2;
-        q.bb = Math.round(clampN(((cy2 - ty) * 2 / q.h) * 100, -100, 100));
-        q.bbs = e && e.shiftKey ? 0 : Math.round(clampN(((tx - cx2) * 2) / q.w, -0.6, 0.6) * 100) / 100;
-      }, (q) => Math.round(q.bb || 0) + '% / ' + Math.round((q.bbs || 0) * 100) + '%');
     }
     if (t === 'polygon' && o.shape === 'crescent') {
       add('cut', [cx + (o.w / 2) * 0.1, cy], (q, lx) => { q.cut = Math.round(clampN(((lx - (q.x + q.w / 2)) / (q.w / 2)) * 100 + 40, 5, 95)); }, (q) => Math.round(q.cut) + '%');
@@ -436,22 +428,23 @@
     const G = O.frameContent(o);
     return G ? { o, G, d } : null;
   };
+  // the picture's content is handled like an ordinary shape (G.V) living in the frame's own space: pointer positions are
+  // converted into that space and the normal resize / turn / tilt code does the work, then the result is written back to the picture
   const imgHandles = (I, z) => {
-    const { G } = I, hw = G.bw / 2, hh = G.bh / 2, out = {};
-    [['nw', -hw, -hh], ['n', 0, -hh], ['ne', hw, -hh], ['e', hw, 0], ['se', hw, hh], ['s', 0, hh], ['sw', -hw, hh], ['w', -hw, 0]].forEach(([id, u, v]) => {
-      const [lx, ly] = cToF(G, u, v), [wx, wy] = fWorld(G, lx, ly); out[id] = { x: wx, y: wy };
-    });
-    const [cx0, cy0] = fWorld(G, G.cx, G.cy); out.c = { x: cx0, y: cy0 };
-    const dx = out.n.x - cx0, dy = out.n.y - cy0, L = Math.hypot(dx, dy) || 1;
-    out.rot = { x: out.n.x + (dx / L) * 28 / z, y: out.n.y + (dy / L) * 28 / z };
+    const hp = handlePoints(I.G.V, z), out = {};
+    ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'rot'].forEach((id) => { const [wx, wy] = fWorld(I.G, hp[id].x, hp[id].y); out[id] = { x: wx, y: wy, cur: hp[id].cur }; });
     return out;
   };
+  OE._ih = () => { const I = imgInfo(); return I && imgHandles(I, I.d.zoom); };
   const IMG_IDS = ['rot', 'nw', 'ne', 'se', 'sw', 'n', 's', 'e', 'w'];
-  const IMG_CUR = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
   const imgHit = (I, pt) => { const z = I.d.zoom, hp = imgHandles(I, z); return IMG_IDS.find((id) => Math.hypot(pt.x - hp[id].x, pt.y - hp[id].y) < 9 / z) || null; };
-  const imgHover = (I, pt, opts) => {
+  const imgHover = (I, pt, e, opts) => {
     const id = imgHit(I, pt);
-    if (id) return id === 'rot' ? ROT_CUR : id === 'n' || id === 's' ? SKEW_H_CUR : id === 'e' || id === 'w' ? SKEW_V_CUR : IMG_CUR[id];
+    if (id) {
+      if (id === 'rot') return ROT_CUR;
+      if (e && e.altKey && ['n', 's', 'e', 'w'].includes(id)) return id === 'n' || id === 's' ? SKEW_H_CUR : SKEW_V_CUR;
+      return imgHandles(I, I.d.zoom)[id].cur;
+    }
     return !(opts && opts.onlyHandles) && O.hit(I.G.F, pt.x, pt.y, I.d.zoom) ? 'move' : undefined;
   };
   OE.imgDown = (pt, e, opts) => {
@@ -460,31 +453,44 @@
     const { o, G, d } = I, hid = imgHit(I, pt), inside = O.hit(G.F, pt.x, pt.y, d.zoom);
     if (!hid && !inside) { OE.imgEdit = null; PV.tools.renderPanel(); PV.viewer.requestRender(); return false; }   // click outside: leave the mode, normal selection goes on
     if (!hid && opts && opts.onlyHandles) return false;
-    const pl = fLocal(G, pt.x, pt.y);
-    OE.drag = { kind: 'imgedit', id: o.id, h: hid || 'move', p0: pl, fz0: o.fz || 100, fox0: o.fox || 0, foy0: o.foy || 0, rot0: o.frot || 0, a0: Math.atan2(pl[1] - G.cy, pl[0] - G.cx), d0: Math.hypot(pl[0] - G.cx, pl[1] - G.cy) || 1, c0: [G.cx, G.cy], bw: G.bw, bh: G.bh };
+    const pl = fLocal(G, pt.x, pt.y), o0 = O.clone(G.V), m0 = O.matrix(o0);
+    const base = { kind: 'imgedit', id: o.id, o0, m0, start: pl, fsx0: o.fsx == null ? 100 : o.fsx, fsy0: o.fsy == null ? 100 : o.fsy, fox0: o.fox || 0, foy0: o.foy || 0 };
+    if (!hid) OE.drag = Object.assign(base, { sub: 'move' });
+    else if (hid === 'rot') OE.drag = Object.assign(base, { sub: 'rotate', pv: [G.cx, G.cy], a0: Math.atan2(pl[1] - G.cy, pl[0] - G.cx) });
+    else { const hd = HANDLES.find((x) => x[0] === hid); OE.drag = Object.assign(base, { sub: e && e.altKey && ['n', 's', 'e', 'w'].includes(hid) ? 'skew' : 'resize', fx: hd[1], fy: hd[2] }); }
     return true;
   };
   OE.imgMove = (pt, e) => {
     const dr = OE.drag, d = doc(), o = d.objects.find((q) => q.id === dr.id), G = o && O.frameContent(o);
     if (!G) return;
-    const pl = fLocal(G, pt.x, pt.y), F = G.F, clampV = (v, a, b) => Math.max(a, Math.min(b, v));
-    if (dr.h === 'move') {
-      let dx = pl[0] - dr.p0[0], dy = pl[1] - dr.p0[1];
+    const pl = fLocal(G, pt.x, pt.y), F = G.F, p1 = { x: pl[0], y: pl[1] }, o0 = dr.o0, V = O.clone(o0);
+    if (dr.sub === 'move') {
+      let dx = pl[0] - dr.start[0], dy = pl[1] - dr.start[1];
       if (e && e.shiftKey) { if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0; }
       o.fox = Math.round((dr.fox0 + (dx / F.w) * 100) * 10) / 10; o.foy = Math.round((dr.foy0 + (dy / F.h) * 100) * 10) / 10;
-    } else if (dr.h === 'rot') {
-      let r = dr.rot0 + U.deg(Math.atan2(pl[1] - dr.c0[1], pl[0] - dr.c0[0]) - dr.a0);
-      if (e && e.shiftKey) r = Math.round(r / 15) * 15;
-      r = ((((r + 180) % 360) + 360) % 360) - 180;
-      o.frot = Math.round(r * 10) / 10;
-    } else if (dr.h.length === 2) {
-      o.fz = Math.round(clampV(dr.fz0 * (Math.hypot(pl[0] - dr.c0[0], pl[1] - dr.c0[1]) / dr.d0), 10, 1000));
-    } else {
-      // edge handles tilt the picture: undo its turn, then the shift of the handle gives the tilt
-      const rr = U.rad(o.frot || 0), X = pl[0] - dr.c0[0], Y = pl[1] - dr.c0[1], qx = Math.cos(rr) * X + Math.sin(rr) * Y, qy = -Math.sin(rr) * X + Math.cos(rr) * Y;
-      if (dr.h === 'n' || dr.h === 's') o.fskx = Math.round(clampV(U.deg(Math.atan(qx / ((dr.h === 'n' ? -1 : 1) * dr.bh / 2))), -75, 75));
-      else o.fsky = Math.round(clampV(U.deg(Math.atan(qy / ((dr.h === 'w' ? -1 : 1) * dr.bw / 2))), -75, 75));
+      dr.moved = true; PV.viewer.requestRender(); return;
     }
+    if (dr.sub === 'rotate') {
+      let ang = U.deg(Math.atan2(pl[1] - dr.pv[1], pl[0] - dr.pv[0]) - dr.a0) + (o0.rot || 0);
+      if (e && e.shiftKey) ang = Math.round(ang / 15) * 15;
+      V.rot = Math.round(ang * 10) / 10;
+    } else if (dr.sub === 'skew') {
+      const [lx, ly] = O.apply(O.invert(dr.m0), pl[0], pl[1]), [sx, sy] = O.apply(O.invert(dr.m0), dr.start[0], dr.start[1]);
+      const c = [o0.x + o0.w / 2, o0.y + o0.h / 2];
+      if (dr.fy !== 0) V.skx = U.clamp((o0.skx || 0) + U.deg(Math.atan((lx - sx) / Math.max(10, Math.abs(sy - c[1])))) * Math.sign(dr.fy), -75, 75);
+      else V.sky = U.clamp((o0.sky || 0) + U.deg(Math.atan((ly - sy) / Math.max(10, Math.abs(sx - c[0])))) * Math.sign(dr.fx), -75, 75);
+      if (e && (e.ctrlKey || e.metaKey)) {
+        const opp = dr.fy !== 0 ? [c[0], c[1] - dr.fy * o0.h / 2] : [c[0] - dr.fx * o0.w / 2, c[1]];
+        const w0 = O.apply(dr.m0, opp[0], opp[1]), w1 = O.apply(O.matrix(V), opp[0], opp[1]);
+        V.tx = (V.tx || 0) + w0[0] - w1[0]; V.ty = (V.ty || 0) + w0[1] - w1[1];
+      }
+    } else resizeTo(V, dr, p1, e);
+    // write the shape's new place back to the picture
+    o.fsx = Math.max(5, dr.fsx0 * (V.w / (o0.w || 1))); o.fsy = Math.max(5, dr.fsy0 * (V.h / (o0.h || 1)));
+    o.fsx = Math.round(o.fsx * 10) / 10; o.fsy = Math.round(o.fsy * 10) / 10;
+    o.fox = Math.round((((V.x + V.w / 2 + (V.tx || 0)) - (F.x + F.w / 2)) / F.w) * 1000) / 10;
+    o.foy = Math.round((((V.y + V.h / 2 + (V.ty || 0)) - (F.y + F.h / 2)) / F.h) * 1000) / 10;
+    o.frot = V.rot || 0; o.fskx = V.skx || 0; o.fsky = V.sky || 0; o.fflx = !!V.flx; o.ffly = !!V.fly;
     dr.moved = true;
     PV.viewer.requestRender();
   };
@@ -523,8 +529,7 @@
     ctx.beginPath(); ctx.moveTo(hp.n.x, hp.n.y); ctx.lineTo(hp.rot.x, hp.rot.y); ctx.stroke();
     ctx.fillStyle = '#ffffff';
     const sq = 8 * px;
-    ['nw', 'ne', 'se', 'sw'].forEach((id) => { ctx.beginPath(); ctx.rect(hp[id].x - sq / 2, hp[id].y - sq / 2, sq, sq); ctx.fill(); ctx.stroke(); });
-    ['n', 's', 'e', 'w'].forEach((id) => { ctx.beginPath(); ctx.moveTo(hp[id].x, hp[id].y - 5 * px); ctx.lineTo(hp[id].x + 5 * px, hp[id].y); ctx.lineTo(hp[id].x, hp[id].y + 5 * px); ctx.lineTo(hp[id].x - 5 * px, hp[id].y); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+    ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach((id) => { ctx.beginPath(); ctx.rect(hp[id].x - sq / 2, hp[id].y - sq / 2, sq, sq); ctx.fill(); ctx.stroke(); });
     ctx.beginPath(); ctx.arc(hp.rot.x, hp.rot.y, 5 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.restore();
   };
@@ -534,7 +539,7 @@
 
   OE.hover = (pt, e, opts) => {
     const d = doc();
-    { const I = imgInfo(); if (I) { const c = imgHover(I, pt, opts); if (c !== undefined) return c; } }
+    { const I = imgInfo(); if (I) { const c = imgHover(I, pt, e, opts); if (c !== undefined) return c; } }
     // over a selected object (and no handle) the pointer becomes the move cursor (not while a drawing tool is active: opts.onlyHandles)
     const overSel = () => !(opts && opts.onlyHandles) && OE.selected().some((q) => O.hit(q, pt.x, pt.y, d.zoom));
     if (OE.selected().length > 1) {
@@ -619,7 +624,6 @@
     if (!one) return false;
     const hh = hitHandle(one, pt, d.zoom);
     if (hh && hh.p && hh.p.gh === 'bend' && one.type === 'arrow') { one.bend = 0; one.bsk = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
-    if (hh && hh.p && hh.p.gh === 'bbend') { one.bb = 0; one.bbs = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
     if (hh && hh.id === 'pivot') { one.pivot = null; O.sync(one); d.commit('pivot'); PV.viewer.requestRender(); return true; }
     return false;
   };
@@ -631,7 +635,6 @@
     if (one) {
       const hh = hitHandle(one, pt, z);
       if (hh && hh.p && hh.p.gh === 'bend' && one.type === 'arrow') { one.bend = 0; one.bsk = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
-    if (hh && hh.p && hh.p.gh === 'bbend') { one.bb = 0; one.bbs = 0; O.sync(one); d.commit('straight'); PV.viewer.requestRender(); return true; }
       if (hh && hh.id === 'pivot') { one.pivot = null; O.sync(one); d.commit('pivot'); PV.viewer.requestRender(); return true; }
     }
     for (let i = d.objects.length - 1; i >= 0; i--) {
@@ -1410,12 +1413,14 @@
       }).el);
       const sl = (label, k, min, max, def, unit) => wrap.appendChild(ui().slider({ label: t(label), min, max, value: img[k] == null ? def : img[k], unit, onInput: (v) => set(k, v, true), onChange: () => d.commit('frame') }).el);
       sl('frame_zoom', 'fz', 10, 1000, 100, '%');
+      sl('frame_w', 'fsx', 10, 400, 100, '%');
+      sl('frame_h', 'fsy', 10, 400, 100, '%');
       sl('frame_ox', 'fox', -200, 200, 0, '%');
       sl('frame_oy', 'foy', -200, 200, 0, '%');
       sl('frame_rot', 'frot', -180, 180, 0, '°');
       sl('frame_skx', 'fskx', -75, 75, 0, '°');
       sl('frame_sky', 'fsky', -75, 75, 0, '°');
-      wrap.appendChild(ui().btn({ label: t('frame_reset'), icon: 'undo', onClick: () => { OE.mutate((q) => { q.fz = 100; q.fox = 0; q.foy = 0; q.frot = 0; q.fskx = 0; q.fsky = 0; }); d.commit('frame'); rebuild(); } }));
+      wrap.appendChild(ui().btn({ label: t('frame_reset'), icon: 'undo', onClick: () => { OE.mutate((q) => { q.fz = 100; q.fsx = 100; q.fsy = 100; q.fox = 0; q.foy = 0; q.frot = 0; q.fskx = 0; q.fsky = 0; q.fflx = false; q.ffly = false; }); d.commit('frame'); rebuild(); } }));
       wrap.appendChild(h('div', { class: 'hint' }, t('frame_edit_hint')));
       // border of the frame (colour, width, style), drawn over the picture
       const bdr = h('div');

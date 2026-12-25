@@ -257,32 +257,6 @@
     const sx = o.w / ((x1 - x0) || 1), sy = o.h / ((y1 - y0) || 1);
     return pts.map((p) => [o.x + (p[0] - x0) * sx, o.y + (p[1] - y0) * sy]);
   }
-  // bent block arrow: the centre line is a quadratic curve (start, control point, end) like the Line tool's bend.
-  // bb = how far the control point lies above / below the straight line, bbs = how far it slides toward the tail / head.
-  function barrowBend(o, pts, cx, cy) {
-    const bb = Math.max(-100, Math.min(100, o.bb || 0)) / 100, bs = Math.max(-0.6, Math.min(0.6, o.bbs || 0));
-    const x0 = o.x, x1 = o.x + o.w, C = [cx + bs * o.w, cy - bb * o.h];
-    const bz = (t) => { const u = 1 - t; return [u * u * x0 + 2 * u * t * C[0] + t * t * x1, u * u * cy + 2 * u * t * C[1] + t * t * cy]; };
-    const NS = 120, cum = [0], smp = [bz(0)];
-    for (let i = 1; i <= NS; i++) { const q = bz(i / NS); smp.push(q); cum.push(cum[i - 1] + Math.hypot(q[0] - smp[i - 1][0], q[1] - smp[i - 1][1])); }
-    const tot = cum[NS] || 1;
-    const at = (f) => {   // point and unit normal at the fraction f of the curve's length
-      const L = Math.max(0, Math.min(1, f)) * tot; let i = 1; while (i < NS && cum[i] < L) i++;
-      const sg = cum[i] - cum[i - 1] || 1, k = (L - cum[i - 1]) / sg, a = smp[i - 1], b = smp[i];
-      const tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
-      return [a[0] + tx * k, a[1] + ty * k, -ty / tl, tx / tl];
-    };
-    const dense = [];
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i], q = pts[(i + 1) % pts.length], n = 14;
-      for (let k = 0; k < n; k++) dense.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
-    }
-    const warp = (p) => { const r = at((p[0] - x0) / (o.w || 1)), v = p[1] - cy; return [r[0] + v * r[2], r[1] + v * r[3]]; };
-    const bent = dense.map(warp);
-    return { pts: bent };
-  }
-  // where the middle of the bent block arrow's centre line lies (local coordinates): the bend handle sits beside it
-  O.barrowMid = (o) => [o.x + o.w / 2 + 0.5 * Math.max(-0.6, Math.min(0.6, o.bbs || 0)) * o.w, o.y + o.h / 2 - 0.5 * (Math.max(-100, Math.min(100, o.bb || 0)) / 100) * o.h];
   function shapePts(o) {
     const cx = o.x + o.w / 2, cy = o.y + o.h / 2, N = 96;
     if (o.shape === 'heart') {
@@ -319,8 +293,18 @@
     let pts = o.dbl
       ? [[x, cy], [x + hlen, y], [x + hlen, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x + hlen, cy + sh], [x + hlen, Y]]
       : [[x, cy - sh], [X - hlen, cy - sh], [X - hlen, y], [X, cy], [X - hlen, Y], [X - hlen, cy + sh], [x, cy + sh]];
-    const bb = Math.max(-100, Math.min(100, o.bb || 0)) / 100, bs = Math.max(-0.6, Math.min(0.6, o.bbs || 0));
-    if (bb || bs) return barrowBend(o, pts, cx, cy).pts;
+    const bb = Math.max(-100, Math.min(100, o.bb || 0)) / 100;
+    if (bb) {
+      // bend: wrap the straight arrow around a circular arc, then refit it into the box so handles and hit-tests stay valid
+      const dense = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], q = pts[(i + 1) % pts.length], n = 14;
+        for (let k = 0; k < n; k++) dense.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+      }
+      const th = bb * 1.6, R = o.w / th;
+      const bent = dense.map((p) => { const s = p[0] - cx, v = p[1] - cy, ph = s / R; return [R * Math.sin(ph) - v * Math.sin(ph), R * (1 - Math.cos(ph)) + v * Math.cos(ph)]; });
+      return fitTo(bent, o);
+    }
     return pts;
   }
 
@@ -1027,10 +1011,11 @@
     if (fit === 'stretch') { bw = F.w * z; bh = F.h * z; }
     else if (fit === 'tile') { bw = iw * z; bh = ih * z; }
     else { s = (fit === 'orig' ? 1 : fit === 'contain' ? Math.min(F.w / iw, F.h / ih) : Math.max(F.w / iw, F.h / ih)) * z; bw = iw * s; bh = ih * s; }
-    const r = U.rad(o.frot || 0), cs = Math.cos(r), sn = Math.sin(r);
-    const kx = Math.tan(U.rad(Math.max(-80, Math.min(80, o.fskx || 0)))), ky = Math.tan(U.rad(Math.max(-80, Math.min(80, o.fsky || 0))));
-    // M = R * K  (canvas order a b c d e f)
-    return { F, cx, cy, bw, bh, fit, iw, ih, z, m: [cs - sn * ky, sn + cs * ky, cs * kx - sn, sn * kx + cs, cx, cy] };
+    bw *= Math.max(0.05, (o.fsx == null ? 100 : o.fsx) / 100); bh *= Math.max(0.05, (o.fsy == null ? 100 : o.fsy) / 100);
+    // the content behaves like an ordinary shape sitting in the frame's own space (V): same turn / tilt / flip rules as the normal handles
+    const V = { type: 'rect', x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, tx: 0, ty: 0, rot: o.frot || 0, skx: Math.max(-75, Math.min(75, o.fskx || 0)), sky: Math.max(-75, Math.min(75, o.fsky || 0)), flx: !!o.fflx, fly: !!o.ffly, pivot: null };
+    const L = O.linear(V);
+    return { F, V, cx, cy, bw, bh, fit, iw, ih, z, m: [L[0], L[1], L[2], L[3], cx, cy] };
   };
   function drawFramed(ctx, o) {
     const F = frameOf(o);

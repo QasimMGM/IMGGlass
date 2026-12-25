@@ -67,7 +67,12 @@
   UI.row = (...kids) => h('div', { class: 'prow' }, ...kids);
 
   // Slider with number box. returns {el, get, set}
-  UI.slider = ({ label, min = 0, max = 100, step = 1, value = 0, onInput, onChange, unit = '', hardMax }) => {
+  // the value a slider returns to on double click is fixed the first time it is seen (per name, range and selected object),
+  // so rebuilding the panel after a change does not turn the last value into the "default"
+  const sliderDefaults = new Map();
+  UI.slider = ({ label, min = 0, max = 100, step = 1, value = 0, def, onInput, onChange, unit = '', hardMax }) => {
+    const dk = [label, min, max, unit, PV.state && PV.state.cur && PV.state.cur.sel ? PV.state.cur.sel.join(',') : ''].join('|');
+    if (def === undefined) { if (!sliderDefaults.has(dk)) sliderDefaults.set(dk, value); def = sliderDefaults.get(dk); }
     // the slider handle covers min..max for quick adjusting; the number box accepts more for lengths (px / mm)
     if (hardMax === undefined) hardMax = unit === 'px' ? max * 25 : unit === 'mm' ? max * 10 : max;
     const range = h('input', { type: 'range', min, max, step, value });
@@ -84,11 +89,11 @@
     range.addEventListener('change', () => { if (onChange) onChange(cur); });
     num.addEventListener('input', () => { if (num.value !== '' && num.value !== '-') set(num.value, true); });
     num.addEventListener('change', () => { set(num.value, true); if (onChange) onChange(cur); });
-    range.addEventListener('dblclick', () => { set(value, true); if (onChange) onChange(cur); });
+    range.addEventListener('dblclick', () => { set(def, true); if (onChange) onChange(cur); });
     const el = h('div', { class: 'slider' },
       h('div', { class: 'srow' }, h('span', { class: 'flabel' }, label), h('span', { class: 'sval' }, num, unit ? h('i', null, unit) : null)),
       range);
-    return { el, get: () => cur, set: (v) => set(v, false), reset: () => set(value, true) };
+    return { el, get: () => cur, set: (v) => set(v, false), reset: () => set(def, true) };
   };
 
   UI.select = ({ label, options, value, onChange, cls = '' }) => {
