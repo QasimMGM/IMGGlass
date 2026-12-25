@@ -1143,14 +1143,19 @@
       if (!live) OE.commit('style');
     };
     const wrap = h('div');
+    let fillRow = null, strokeRow = null;
     if (!opts.noFill && on('fill')) {
-      wrap.appendChild(ui().colorRow({ label: t(caps.fillLabel || 'fill'), checked: !!src.fillOn, value: src.fill,
-        onToggle: (v) => set('fillOn', v),
-        onInput: (v) => { set('fill', v, true); PV.bus.emit('colorschanged'); }, onChange: () => OE.commit('style') }).el);
+      fillRow = ui().colorRow({ label: t(caps.fillLabel || 'fill'), checked: !!src.fillOn, value: src.fill,
+        onToggle: (v) => { if (opts.keepOne && !v && strokeRow && !strokeRow.cb.checked) { fillRow.setChecked(true); return; } set('fillOn', v); },
+        onInput: (v) => { set('fill', v, true); PV.bus.emit('colorschanged'); }, onChange: () => OE.commit('style') });
+      wrap.appendChild(fillRow.el);
     }
-    if (on('stroke')) wrap.appendChild(ui().colorRow({ label: t(caps.strokeLabel || 'stroke'), checked: !!src.strokeOn, value: src.stroke,
-      onToggle: (v) => set('strokeOn', v),
-      onInput: (v) => { set('stroke', v, true); PV.bus.emit('colorschanged'); }, onChange: () => OE.commit('style') }).el);
+    if (on('stroke')) {
+      strokeRow = ui().colorRow({ label: t(caps.strokeLabel || 'stroke'), checked: !!src.strokeOn, value: src.stroke,
+        onToggle: (v) => { if (opts.keepOne && !v && fillRow && !fillRow.cb.checked) { strokeRow.setChecked(true); return; } set('strokeOn', v); },
+        onInput: (v) => { set('stroke', v, true); PV.bus.emit('colorschanged'); }, onChange: () => OE.commit('style') });
+      wrap.appendChild(strokeRow.el);
+    }
     if (on('sw')) wrap.appendChild(ui().slider({ label: t('stroke_width'), min: 0, max: 60, value: src.sw, onInput: (v) => set('sw', v, true), onChange: () => OE.commit('style') }).el);
     if (!opts.noDash && on('dash')) {
       wrap.appendChild(ui().select({

@@ -923,7 +923,7 @@
     lines.forEach((ln, i) => {
       const y = o.y + o.pad + oy + lh * i + lh / 2;
       if (o.strokeOn && o.sw > 0) ctx.strokeText(ln.text, x, y);
-      ctx.fillText(ln.text, x, y);
+      if (o.fillOn !== false) ctx.fillText(ln.text, x, y);
       if (o.underline && ln.w > 0) {
         const x0 = align === 'center' ? x - ln.w / 2 : align === 'right' ? x - ln.w : x;
         const uy = y + o.size * 0.42;

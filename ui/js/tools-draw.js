@@ -481,7 +481,7 @@
       if (opts.childNodes.length) propsPane.appendChild(ui().section(t('options'), opts));
       const capKind = one ? (one.type === 'arrow' && one.dim ? 'dim' : one.type) : (draw.sub === 'dim' ? 'dim' : typeOf(draw.sub));
       const caps = OE.styleCaps(capKind, one ? one.mode : PM.fx.mode);
-      if (draw.sub !== 'emoji' && one?.type !== 'emoji') propsPane.appendChild(OE.stylePanel({ caps, noFill: one ? (LINEISH.includes(one.type) && one.type !== 'pen') : LINEISH.includes(typeOf(draw.sub)), noDash: false }));
+      if (draw.sub !== 'emoji' && one?.type !== 'emoji') propsPane.appendChild(OE.stylePanel({ caps, keepOne: capKind === 'text', noFill: one ? (LINEISH.includes(one.type) && one.type !== 'pen') : LINEISH.includes(typeOf(draw.sub)), noDash: false }));
       propsPane.appendChild(OE.transformPanel());
       tabbedPanel(body, propsPane);
     },

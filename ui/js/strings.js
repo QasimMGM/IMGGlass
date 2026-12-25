@@ -1106,7 +1106,7 @@ PV.i18n.add({
   "dtab_size": ["الحجم", "Size"],
   "dtab_crop": ["الاقتصاص", "Crop"],
   "dtab_trim": ["قص الحواف", "Trim edges"],
-  "dtab_rotate": ["تدوير وقلب", "Rotate & flip"],
+  "dtab_rotate": ["تدوير", "Rotate"],
   "ah_none": ["بدون رأس", "No head"],
   "frame_title": ["الإطار", "Frame"],
   "frame_shape": ["شكل الإطار", "Frame shape"],
