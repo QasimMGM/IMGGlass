@@ -27,7 +27,7 @@ Smart tools (AI, run locally):
 Remove or replace the background: classic, by color (pick a color and tolerance), or AI (fast/high quality).
 Colorize old black-and-white photos.
 Restore damaged photos: cracks, tears, faded colors, and faces.
-Document scanner: detect, straighten and clean up photographed pages.
+Document scanner: detect, straighten, and clean up photographed pages.
 OCR: read text from images (Arabic and English).
 Compare two images side by side.
 AI models are downloaded once, only when you choose; they can be opened, backed up and restored from Settings.
