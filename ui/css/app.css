@@ -647,9 +647,8 @@ label.flabel { cursor: pointer; }
 #app.tabstyle .ptab { flex: 0 0 auto; min-width: 72px; height: 26px; padding: 0 14px; border: 1px solid var(--border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--panel2); color: var(--muted); cursor: pointer; font-size: 12px; margin-top: 3px; }
 #app.tabstyle .ptab:hover:not(.on) { background: var(--panel3); color: var(--text); }
 #app.tabstyle .ptab.on { background: var(--panel); color: var(--text); font-weight: 600; margin-top: 0; height: 29px; margin-bottom: -1px; border-top: 2px solid var(--accent); }
-#app.tabstyle .ptabpane { border: 1px solid var(--border); border-radius: 0 8px 8px 8px; padding: 2px 8px 6px; background: var(--panel); }
+#app.tabstyle .ptabpane { border: 1px solid var(--border); border-radius: 0 0 8px 8px; padding: 2px 8px 6px; background: var(--panel); }
 #app.tabstyle .gtabs { display: flex; gap: 1px; padding: 0 2px; position: relative; z-index: 1;  margin-bottom: 0; }
-[dir="rtl"] #app.tabstyle .ptabpane, :root[dir="rtl"] #app.tabstyle .ptabpane { border-radius: 8px 0 8px 8px; }
 #app.tabstyle .ptab { min-width: 60px; padding: 0 8px; }
 #app.tabstyle .gtab { flex: 1; min-width: 0; height: 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 0; margin-top: 3px; border: 1px solid var(--border); border-bottom: 0; border-radius: 7px 7px 0 0; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 9.5px; line-height: 1.05; }
 #app.tabstyle .gtab span { max-width: 100%; white-space: nowrap; }
