@@ -1140,4 +1140,8 @@ PV.i18n.add({
   "ui_style_flat": ["أزرار", "Buttons"],
   "ui_style_tabs": ["تبويبات", "Tabs"],
   "ai_ocr_s": ["النص", "Text"],
+  "win_min": ["تصغير", "Minimize"],
+  "win_max": ["تكبير", "Maximize"],
+  "win_restore": ["استعادة", "Restore down"],
+  "win_close": ["إغلاق", "Close"],
 });

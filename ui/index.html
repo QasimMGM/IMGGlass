@@ -8,26 +8,34 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <div id="titlebar" data-tauri-drag-region>
+    <div id="brand" data-tauri-drag-region><img src="img/icon.png" width="22" height="22" alt="" data-tauri-drag-region><span data-tauri-drag-region>IMGGlass</span></div>
+    <div id="tabbar" data-tauri-drag-region>
+      <button id="btnimport" class="topbtn" type="button"></button>
+      <button id="btnexport" class="topbtn" type="button"></button>
+      <div class="topsep"></div>
+      <button id="btnsave" class="miniact" type="button" disabled></button>
+      <button id="btnredo" class="miniact" type="button" disabled></button>
+      <button id="btnundo" class="miniact" type="button" disabled></button>
+      <div class="topsep"></div>
+      <button id="btnprint" class="miniact" type="button"></button>
+      <button id="btnsettings" class="miniact" type="button"></button>
+      <button id="btnhelp" class="miniact" type="button"></button>
+      <div class="topsep"></div>
+      <div id="tabs"></div>
+      <button id="btnadd" class="tabbtn-add" type="button">+</button>
+      <div class="tabspacer" data-tauri-drag-region></div>
+    </div>
+    <div id="winctl">
+      <button id="wmin" type="button"></button>
+      <button id="wmax" type="button"></button>
+      <button id="wclose" type="button"></button>
+    </div>
+  </div>
   <div id="app" class="loading mode-browse">
     <aside id="menu"></aside>
 
     <main id="center">
-      <div id="tabbar">
-        <button id="btnimport" class="topbtn" type="button"></button>
-        <button id="btnexport" class="topbtn" type="button"></button>
-        <div class="topsep"></div>
-        <button id="btnsave" class="miniact" type="button" disabled></button>
-        <button id="btnredo" class="miniact" type="button" disabled></button>
-        <button id="btnundo" class="miniact" type="button" disabled></button>
-        <div class="topsep"></div>
-        <button id="btnprint" class="miniact" type="button"></button>
-        <button id="btnsettings" class="miniact" type="button"></button>
-        <button id="btnhelp" class="miniact" type="button"></button>
-        <div class="topsep"></div>
-        <div id="tabs"></div>
-        <button id="btnadd" class="tabbtn-add" type="button">+</button>
-        <div class="tabspacer"></div>
-      </div>
 
       <div id="stage">
         <div id="viewarea" hidden>

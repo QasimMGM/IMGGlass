@@ -10,7 +10,7 @@
   const doc = () => PV.state.cur;
 
   PV.state.style = O.styleDefaults();
-  PV.state.style.sw = 4;
+  PV.state.style.sw = 1;
   const st = () => PV.state.style;
   const LINEISH = ['line', 'arrow', 'free', 'pen'];
 

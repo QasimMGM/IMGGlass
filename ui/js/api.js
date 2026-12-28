@@ -142,6 +142,10 @@
     // the window starts hidden and is shown once its size is restored and the screen is ready (no jump)
     async showWindow() { try { if (inTauri && T.window) await T.window.getCurrentWindow().show(); } catch (e) { /* ignore */ } },
     tauriWindow() { return inTauri && T.window ? T.window.getCurrentWindow() : null; },
+    async toggleMaximize() { try { if (inTauri && T.window) await T.window.getCurrentWindow().toggleMaximize(); } catch (e) { /* ignore */ } },
+    async isMaximized() { try { if (inTauri && T.window) return await T.window.getCurrentWindow().isMaximized(); } catch (e) { /* ignore */ } return false; },
+    async closeWindow() { try { if (inTauri && T.window) await T.window.getCurrentWindow().close(); else window.close(); } catch (e) { window.close(); } },
+    onResized(cb) { try { if (inTauri && T.window) T.window.getCurrentWindow().onResized(cb); } catch (e) { /* ignore */ } },
     async minimize() { try { if (inTauri && T.window) await T.window.getCurrentWindow().minimize(); } catch (e) { /* ignore */ } },
     async restoreWindow() {
       try {

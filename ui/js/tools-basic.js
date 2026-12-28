@@ -395,7 +395,9 @@
       if (sz.tab === 'crop' && !sz.active) sz.active = 'canvas';
       body.appendChild(h('div', { class: 'ptabs' }, ...tabs.map(([id, key]) => h('button', { type: 'button', class: 'ptab' + (sz.tab === id ? ' on' : ''),
         onclick: () => { sz.tab = id; sz.active = id === 'crop' ? 'canvas' : null; PV.viewer.requestRender(); T.renderPanel(); } }, t(key)))));
-      tabs.forEach(([id, , kids]) => { if (id === sz.tab) kids.forEach((k) => body.appendChild(k)); });
+      const pane = h('div', { class: 'ptabpane' });   // the tabs style frames the content of the open tab
+      body.appendChild(pane);
+      tabs.forEach(([id, , kids]) => { if (id === sz.tab) kids.forEach((k) => pane.appendChild(k)); });
     },
     pointerDown(pt) {
       const d = doc();

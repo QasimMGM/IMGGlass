@@ -20,6 +20,8 @@
     "core:window:allow-show",
     "core:window:allow-set-focus",
     "core:window:allow-maximize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-start-dragging",
     "core:window:allow-unmaximize",
     "dialog:default",
     "core:window:allow-close",

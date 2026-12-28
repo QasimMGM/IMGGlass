@@ -16,7 +16,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
-body { user-select: none; -webkit-user-select: none; }
+body { user-select: none; -webkit-user-select: none; display: flex; flex-direction: column; }
 input, textarea { user-select: text; -webkit-user-select: text; }
 button { font: inherit; color: inherit; }
 svg.ic { display: block; }
@@ -25,7 +25,7 @@ svg.ic { display: block; }
 .fatal { position: fixed; inset: 0; z-index: 99999; margin: 0; padding: 20px; background: #200; color: #fcc; white-space: pre-wrap; overflow: auto; direction: ltr; user-select: text; }
 
 /* ===== layout ===== */
-#app { position: relative; display: flex; height: 100vh; gap: 8px; padding: 8px; background: var(--bg); }
+#app { position: relative; display: flex; flex: 1; min-height: 0; gap: 8px; padding: 8px; background: var(--bg); }
 #app.loading { visibility: hidden; }
 #menu { width: var(--menuw, 252px); flex: none; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 8px; overflow-y: auto; }
 #center { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -739,3 +739,14 @@ label.flabel { cursor: pointer; }
 .tabsmall .tabbtn .lshort { display: none; }
 #app.tabstyle .modetabs .tabbtn .lshort { display: inline; }
 #app.tabstyle .modetabs .tabbtn .lshort ~ .lfull, #app.tabstyle .modetabs .tabbtn:has(.lshort) .lfull { display: none; }
+
+/* ===== window title bar (the Windows one is hidden): brand, tab bar and window buttons in one full-width row ===== */
+#titlebar { display: flex; align-items: center; gap: 6px; height: 42px; padding: 3px 8px; background: var(--panel); border-bottom: 1px solid var(--border); flex: none; }
+#titlebar #tabbar { flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; height: auto; border-radius: 0; }
+#brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; padding: 0 8px; flex: none; color: var(--text); }
+#brand img { display: block; }
+#winctl { display: flex; gap: 2px; flex: none; }
+#winctl button { width: 40px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+#winctl button:hover { background: var(--hover); }
+#winctl #wclose:hover { background: #e81123; color: #fff; }
+body.fs #titlebar { display: none; }

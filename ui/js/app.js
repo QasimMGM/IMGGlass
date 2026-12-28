@@ -340,6 +340,7 @@
     if (on && !state.cur) return;
     if (on) A.setMode('view');
     app.classList.toggle('fs', on);
+    document.body.classList.toggle('fs', on);
     await PV.api.setFullscreen(on);
     if (!on) A.stopSlideshow();
     setTimeout(() => { PV.viewer.resize(); if (state.cur) PV.viewer.fitToWindow(state.cur); }, 120);
@@ -714,6 +715,7 @@
   // ======================= startup =======================
   A.init = async function () {
     S.load(); S.loadFavs();
+    S.data.railOff = false; S.data.propsOff = true; S.data.labelsRail = true;   // every start opens with the tools panel (with titles) and the properties panel folded
     PV.i18n.setLang(S.data.lang);
     A.applyTheme();
     A.applyUiStyle();
@@ -742,7 +744,26 @@
       topIcon('btnimport', 'download', 'menu_import', true); topIcon('btnexport', 'upload', 'menu_export', true);
       topIcon('btnsave', 'save', 'save'); topIcon('btnredo', 'redo', 'redo'); topIcon('btnundo', 'undo', 'undo');
       topIcon('btnprint', 'print', 'menu_print'); topIcon('btnsettings', 'settings', 'menu_settings'); topIcon('btnhelp', 'help', 'menu_help');
+      A.initWinButtons();
     };
+    // window buttons of the custom title bar (the Windows one is hidden)
+    const WIC = {
+      min: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 7h8"/></svg>',
+      max: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3" width="8" height="8" rx="1"/></svg>',
+      rest: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="4.5" width="7" height="7" rx="1"/><path d="M4.5 4.5v-1a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-1"/></svg>',
+      close: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3l8 8M11 3l-8 8"/></svg>',
+    };
+    let winMax = false;
+    A.initWinButtons = () => {
+      $('wmin').innerHTML = WIC.min; $('wmin').title = t('win_min');
+      $('wmax').innerHTML = winMax ? WIC.rest : WIC.max; $('wmax').title = winMax ? t('win_restore') : t('win_max');
+      $('wclose').innerHTML = WIC.close; $('wclose').title = t('win_close');
+    };
+    const syncMax = async () => { const m = await PV.api.isMaximized(); if (m !== winMax) { winMax = m; A.initWinButtons(); } };
+    $('wmin').addEventListener('click', () => PV.api.minimize());
+    $('wmax').addEventListener('click', async () => { await PV.api.toggleMaximize(); setTimeout(syncMax, 120); });
+    $('wclose').addEventListener('click', () => PV.api.closeWindow());
+    PV.api.onResized(() => syncMax());
     A.initTopButtons();
     $('btnimport').addEventListener('click', () => menuAction('explore_pc'));
     $('btnexport').addEventListener('click', () => menuAction('export'));
