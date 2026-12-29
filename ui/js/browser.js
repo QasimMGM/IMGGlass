@@ -261,6 +261,7 @@
     // drag on an empty spot to select the files inside the rectangle (like Windows Explorer)
     box.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || ev.target.closest('.item, th, button, input')) return;
+      if (B.path === '') return;   // the import (home) page: single selection only, no drag rectangle
       const base = ev.ctrlKey || ev.shiftKey ? new Set(B.sel) : new Set();
       if (!base.size) { B.sel.clear(); B.rootSel = null; box.querySelectorAll('.rootitem.sel').forEach((x) => x.classList.remove('sel')); B.updateSelectionUI(); }
       const br = () => box.getBoundingClientRect();
@@ -276,7 +277,7 @@
         const L = Math.min(ox, x), T2 = Math.min(oy, y), W = Math.abs(x - ox), H = Math.abs(y - oy);
         Object.assign(rect.style, { left: L + 'px', top: T2 + 'px', width: W + 'px', height: H + 'px' });
         const sel = new Set(base);
-        box.querySelectorAll('.item').forEach((el) => {
+        box.querySelectorAll('.item:not(.rootitem)').forEach((el) => {
           const r = el.getBoundingClientRect();
           const l = r.left - b.left + box.scrollLeft, tp = r.top - b.top + box.scrollTop;
           if (l < L + W && l + r.width > L && tp < T2 + H && tp + r.height > T2) sel.add(el.dataset.path);

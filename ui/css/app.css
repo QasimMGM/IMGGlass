@@ -781,8 +781,8 @@ body.studio .topbtn:hover, body.studio .miniact:hover:not(:disabled) { backgroun
 body.studio .miniact { width: 26px; }
 body.studio .topsep { height: 16px; background: #1f1f1f; margin: 0 3px; }
 body.studio #tabs { gap: 1px; }
-body.studio .tab { height: 26px; padding: 0 8px; border-radius: 0; background: #2f2f2f; border: 0; border-top: 2px solid transparent; color: #a8a8a8; }
-body.studio .tab.on { background: #262626; border-color: transparent; border-top-color: var(--accent); color: #fff; }
+body.studio .tab { height: 26px; padding: 0 8px; border-radius: 0; background: #2f2f2f; border: 0; color: #a8a8a8; }
+body.studio .tab.on { background: #262626; border-color: transparent; color: #fff; }
 body.studio #rail, body.studio #toolpanel, body.studio #menu, body.studio #bottombar, body.studio #thumbs, body.studio #stage {
   border-radius: 0; border: 0; box-shadow: none; background: var(--panel); }
 body.studio #stage { background: #262626; }
@@ -803,10 +803,10 @@ body.studio .paneltoggle { border-radius: 0; background: #2f2f2f; border: 1px so
 body.studio .tphead { padding: 0 10px; height: 26px; display: flex; align-items: center; font-size: 12px; font-weight: 600; background: #333; border-bottom: 1px solid #1f1f1f; }
 body.studio .tpbody { padding: 0; }
 body.studio .secbar, body.studio .gtabs, body.studio .ptabs { display: flex; flex-wrap: nowrap; gap: 0; margin: 0; padding: 0; background: #2f2f2f; border-bottom: 1px solid #1f1f1f; overflow: hidden; }
-body.studio .secbtn, body.studio .gtab, body.studio .ptab { flex: 0 0 auto; height: 26px; min-width: 0; padding: 0 12px; margin: 0; border: 0; border-top: 2px solid transparent; border-radius: 0; background: transparent; color: #9f9f9f; font-weight: 400; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; box-shadow: none; }
+body.studio .secbtn, body.studio .gtab, body.studio .ptab { flex: 0 0 auto; height: 26px; min-width: 0; padding: 0 12px; margin: 0 0 -1px; border: 0; position: relative; border-radius: 0; background: transparent; color: #9f9f9f; font-weight: 400; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; box-shadow: none; }
 body.studio .secbtn svg, body.studio .gtab svg, body.studio .ptab svg { display: none; }
 body.studio .secbtn:hover, body.studio .gtab:hover:not(.on), body.studio .ptab:hover:not(.on) { color: #e2e2e2; background: transparent; }
-body.studio .secbtn.on, body.studio .gtab.on, body.studio .ptab.on { background: var(--panel); color: #fff; border-top-color: var(--accent); font-weight: 600; }
+body.studio .secbtn.on, body.studio .gtab.on, body.studio .ptab.on { background: var(--panel); color: #fff; font-weight: 600; height: 27px; }
 body.studio .subgrid.secbar { display: flex; }
 body.studio .secbody, body.studio .ptabpane, body.studio .toolbox { background: transparent; border: 0; padding: 4px 8px 6px; }
 body.studio .toolsel { margin: 0; }
@@ -820,7 +820,7 @@ body.studio .btn { padding: 2px 10px; }
 body.studio .btn:hover:not(:disabled), body.studio .subbtn:hover, body.studio .segbtn:hover, body.studio .tabbtn:hover, body.studio .fxbtn:hover { background: #575757; }
 body.studio .btn.primary { background: #4a4a4a; border-color: #1f1f1f; color: #fff; }
 body.studio .btn.primary:hover:not(:disabled) { background: #575757; }
-body.studio .btn.on, body.studio .segbtn.on, body.studio .subbtn.on { background: #1f1f1f; border-color: #1f1f1f; color: #fff; box-shadow: inset 0 0 0 1px #2d8ceb; }
+body.studio .btn.on, body.studio .segbtn.on, body.studio .subbtn.on { background: #2a2a2a; border-color: #1a1a1a; color: #fff; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7); }
 body.studio .bbtn { background: transparent; border-color: transparent; min-height: 24px; }
 body.studio .bbtn:hover { background: var(--hover); }
 body.studio .bbtn.on { background: #1f1f1f; color: #fff; box-shadow: none; }
@@ -872,3 +872,8 @@ body.studio .btn.mini, body.studio .btn.icononly.mini { width: 24px; min-width: 
 body.studio :is(div, button, img, span, input, select, textarea, label, a, canvas, li, section) { border-radius: 2px !important; }
 body.studio input[type="radio"], body.studio input[type="radio"]::after { border-radius: 50% !important; }
 body.studio #tabbar, body.studio #titlebar, body.studio #winctl button, body.studio .tab, body.studio .secbtn, body.studio .gtab, body.studio .ptab { border-radius: 0 !important; }
+
+body.studio .btn:focus, body.studio .subbtn:focus, body.studio .segbtn:focus, body.studio .secbtn:focus, body.studio .tabbtn:focus { outline: 0; }
+body.studio .btn:focus-visible, body.studio .subbtn:focus-visible, body.studio .segbtn:focus-visible { outline: 1px solid #2d8ceb; outline-offset: -1px; }
+/* buttons that share a row always have the same height */
+.btnrow > .btn { align-self: stretch; }

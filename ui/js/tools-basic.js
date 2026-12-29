@@ -11,6 +11,35 @@
   const stripQuotes = (s) => String(s).replace(/^"+|"+$/g, '').replace(/",\s*"/g, ', ');
   const TYPE_NAMES = { jpg: 'JPEG', jpeg: 'JPEG', jpe: 'JPEG', jfif: 'JPEG', png: 'PNG', gif: 'GIF', bmp: 'BMP', webp: 'WEBP', ico: 'ICO', avif: 'AVIF', tif: 'TIFF', tiff: 'TIFF', svg: 'SVG', heic: 'HEIC', heif: 'HEIF', hif: 'HEIF' };
 
+  // the EXIF block of the properties (camera, lens, aperture...) - shared by the view mode and the browse mode
+  T.exifBlock = function (body, path, d, dateRow) {
+    const row = (k, v) => h('div', { class: 'kv' }, h('div', { class: 'k' }, t(k) + ':'), h('div', { class: 'v' }, v == null || v === '' ? '—' : String(v)));
+  const exifBox = h('div', { class: 'psec' });
+      body.appendChild(exifBox);
+      exifBox.appendChild(h('div', { class: 'ptitle' }, h('span', null, 'EXIF ' + t('data')), PV.ui.icon('camera', 18)));
+      if (path && PV.api.inTauri) {
+        if (dateRow) PV.api.fileInfo(path).then((fi) => { dateRow.querySelector('.v').textContent = U.fmtDate(fi.modified); }).catch(() => {});
+        const show = (list) => {
+          const m = {};
+          list.forEach((e) => { m[e.tag] = stripQuotes(e.value); });
+          const pick = (...keys) => { for (const k of keys) if (m[k]) return m[k]; return ''; };
+          const cam = [pick('Make'), pick('Model')].filter(Boolean).join(' ');
+          const rows = [
+            ['exif_camera', cam.replace(/^(.+) \1/, '$1')], ['exif_lens', pick('LensModel')], ['exif_aperture', pick('FNumber')],
+            ['exif_iso', pick('PhotographicSensitivity', 'ISOSpeedRatings')], ['exif_shutter', pick('ExposureTime')],
+            ['exif_focal', pick('FocalLength')], ['exif_taken', pick('DateTimeOriginal')],
+          ];
+          const any = rows.some((r) => r[1]);
+          if (!any) { exifBox.appendChild(h('div', { class: 'hint' }, t('no_exif'))); return; }
+          rows.forEach(([k, v]) => { if (v) exifBox.appendChild(row(k, v)); });
+          const det = h('details', { class: 'exifall' }, h('summary', null, t('exif_all')),
+            list.map((e) => h('div', { class: 'kv small' }, h('div', { class: 'k' }, e.tag), h('div', { class: 'v' }, stripQuotes(e.value)))));
+          exifBox.appendChild(det);
+        };
+        if (d && d.exif) show(d.exif); else PV.api.readExif(path).then((l) => { if (d) d.exif = l; if (body.isConnected) show(l); });
+      } else exifBox.appendChild(h('div', { class: 'hint' }, t('no_exif')));
+  };
+
   T.propsBody = function (body, d) {
     {
       if (!d) { body.appendChild(h('div', { class: 'empty' }, t('no_image'))); return; }
@@ -29,30 +58,7 @@
       box.appendChild(row('file_type', TYPE_NAMES[ext] || ext.toUpperCase()));
       body.appendChild(box);
       body.appendChild(ui().section(t('image_dims'), h('div', { class: 'kv' }, h('div', { class: 'v big' }, `${d.w} × ${d.h}`))));
-      const exifBox = h('div', { class: 'psec' });
-      body.appendChild(exifBox);
-      exifBox.appendChild(h('div', { class: 'ptitle' }, h('span', null, 'EXIF ' + t('data')), PV.ui.icon('camera', 18)));
-      if (d.path && PV.api.inTauri) {
-        PV.api.fileInfo(d.path).then((fi) => { dateRow.querySelector('.v').textContent = U.fmtDate(fi.modified); }).catch(() => {});
-        const show = (list) => {
-          const m = {};
-          list.forEach((e) => { m[e.tag] = stripQuotes(e.value); });
-          const pick = (...keys) => { for (const k of keys) if (m[k]) return m[k]; return ''; };
-          const cam = [pick('Make'), pick('Model')].filter(Boolean).join(' ');
-          const rows = [
-            ['exif_camera', cam.replace(/^(.+) \1/, '$1')], ['exif_lens', pick('LensModel')], ['exif_aperture', pick('FNumber')],
-            ['exif_iso', pick('PhotographicSensitivity', 'ISOSpeedRatings')], ['exif_shutter', pick('ExposureTime')],
-            ['exif_focal', pick('FocalLength')], ['exif_taken', pick('DateTimeOriginal')],
-          ];
-          const any = rows.some((r) => r[1]);
-          if (!any) { exifBox.appendChild(h('div', { class: 'hint' }, t('no_exif'))); return; }
-          rows.forEach(([k, v]) => { if (v) exifBox.appendChild(row(k, v)); });
-          const det = h('details', { class: 'exifall' }, h('summary', null, t('exif_all')),
-            list.map((e) => h('div', { class: 'kv small' }, h('div', { class: 'k' }, e.tag), h('div', { class: 'v' }, stripQuotes(e.value)))));
-          exifBox.appendChild(det);
-        };
-        if (d.exif) show(d.exif); else PV.api.readExif(d.path).then((l) => { d.exif = l; if (body.isConnected) show(l); });
-      } else exifBox.appendChild(h('div', { class: 'hint' }, t('no_exif')));
+      T.exifBlock(body, d.path, d, dateRow);
     }
   };
 

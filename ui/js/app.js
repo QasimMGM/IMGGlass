@@ -144,7 +144,7 @@
     if (d && !d.path) state.folder = null;
     PV.tools.select(d ? state.tool : '');
     if (d) PV.viewer.fitToWindow(d);
-    renderTabs(); renderStrip(); renderBar(); updateTitle(); updateEmpty();
+    renderTabs(); renderStrip(); renderBar(); updateTitle(); updateEmpty(); renderMenu();   // the properties panel follows the picture that was switched to
     PV.viewer.requestRender();
     if (d && d.path) preloadNeighbours(navDir);
   };
@@ -634,6 +634,7 @@
       const setDims = () => { if (seq !== propsSeq) return; if (img._dims) dims.textContent = img._dims[0] + ' × ' + img._dims[1]; else if (img.naturalWidth) dims.textContent = img.naturalWidth + ' × ' + img.naturalHeight; };
       if (img.complete && img.src) setDims(); else img.addEventListener('load', setDims);
       img.addEventListener('thumbready', setDims);
+      PV.tools.exifBlock(body, e.path, null);   // the same full data as in the view mode
       return;
     }
     PV.tools.propsBody(body, state.cur);

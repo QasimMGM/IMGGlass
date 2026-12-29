@@ -39,7 +39,7 @@
   // a row: the name and the control. Only the name and the control react to a click (not the empty space between them)
   let fieldN = 0;
   UI.field = (label, control, cls = '') => {
-    const real = control && /^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName);
+    const real = control && /^(INPUT|TEXTAREA)$/.test(control.tagName);   // a drop-down list is NOT linked to its name (a click on the name must not open it)
     let lab;
     if (real) { if (!control.id) control.id = 'fld' + (++fieldN); lab = h('label', { class: 'flabel', for: control.id }, label); }
     else lab = h('span', { class: 'flabel' }, label);

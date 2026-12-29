@@ -1144,5 +1144,5 @@ PV.i18n.add({
   "win_max": ["تكبير", "Maximize"],
   "win_restore": ["استعادة", "Restore down"],
   "win_close": ["إغلاق", "Close"],
-  "ui_style_studio": ["استوديو", "Studio"],
+  "ui_style_studio": ["ستوديو", "Studio"],
 });
