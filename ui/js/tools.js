@@ -48,7 +48,26 @@
       class: 'railbtn railtitles', type: 'button', title: PV.t('rail_titles'),
       onclick: () => { PV.settings.set('labelsRail', !on); PV.app.applyLabels(); },
     }, PV.ui.icon(on === PV.i18n.isRtl() ? 'chevl' : 'chevr', 24)));
+    rail.appendChild(T.colorBox());
   };
+
+  // Studio rail: fill / stroke colour box (front square = fill, back square = stroke), swap and default buttons
+  T.colorBox = function () {
+    const st = () => PV.state.style || {};
+    const mk = (k) => {
+      const i = h('input', { type: 'color', class: 'cbx cbx-' + k, value: st()[k] || '#000000', title: PV.t(k) });
+      i.addEventListener('input', () => T.setStyleColor && T.setStyleColor(k, i.value, true));
+      i.addEventListener('change', () => T.setStyleColor && T.setStyleColor(k, i.value, false));
+      return i;
+    };
+    const fill = mk('fill'), stroke = mk('stroke');
+    const box = h('div', { class: 'colbox' }, stroke, fill,
+      h('button', { type: 'button', class: 'cbx-swap', title: PV.t('swap_colors'), onclick: () => T.swapStyleColors && T.swapStyleColors() }, PV.ui.icon('swap', 12)),
+      h('button', { type: 'button', class: 'cbx-def', title: PV.t('default_colors'), onclick: () => T.defaultStyleColors && T.defaultStyleColors() }, h('i'), h('i')));
+    T._colBox = { fill, stroke };
+    return box;
+  };
+  if (PV.bus && PV.bus.on) PV.bus.on('colorschanged', () => { const b = T._colBox; if (!b || !PV.state.style) return; b.fill.value = PV.state.style.fill || '#ffffff'; b.stroke.value = PV.state.style.stroke || '#000000'; });
 
   T.renderPanel = function () {
     const panel = document.getElementById('toolpanel');
@@ -113,7 +132,7 @@
     const app = document.getElementById('app'); if (!app || app._toggles) return; app._toggles = true;
     const S = PV.settings;
     const mk = (cls, key, getEdge) => {
-      const b = h('button', { type: 'button', class: 'paneltoggle' }); app.appendChild(b);
+      const b = h('button', { type: 'button', class: 'paneltoggle', dataset: { key } }); app.appendChild(b);
       const off = () => !!S.data[key];
       const place = () => {
         const st = document.getElementById('stage'); if (!st) return;

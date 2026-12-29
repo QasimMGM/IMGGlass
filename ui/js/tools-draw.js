@@ -847,6 +847,10 @@
     if (!live) OE.commit('color');
     PV.bus.emit('colorschanged');
   }
+  // used by the colour box of the Studio rail
+  T.setStyleColor = (k, v, live) => applyColor(k, v, live);
+  T.swapStyleColors = () => { const a = st().fill, b = st().stroke; applyColor('fill', b); applyColor('stroke', a); };
+  T.defaultStyleColors = () => { applyColor('fill', DEFAULT_COLORS.fill); applyColor('stroke', DEFAULT_COLORS.stroke); };
 
   // ---------- gradient editor (Photoshop-like bar with stops and midpoints) ----------
   function gradEditor({ s, gstops, push }) {

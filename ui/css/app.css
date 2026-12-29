@@ -883,3 +883,19 @@ body.studio .btn:focus-visible, body.studio .subbtn:focus-visible, body.studio .
 /* buttons that share a row always have the same height */
 .btnrow > .btn { align-self: stretch; }
 body.studio .modetabs .tabbtn, body.studio .modetabs .segbtn { padding: 0 1px; font-size: 11px; white-space: nowrap; }
+/* ---- Studio: the tool bar is always there, the panel follows the active tool, colour box at the bottom ---- */
+.colbox { display: none; }
+body.studio .railtitles, body.studio .paneltoggle[data-key="railOff"] { display: none !important; }
+body.studio #app.rail-off #rail { display: flex; }
+body.studio .colbox { display: block; position: relative; width: 34px; height: 34px; flex: none; margin: auto auto 6px; direction: ltr; }
+body.studio .colbox .cbx { position: absolute; width: 20px; height: 20px; padding: 0; margin: 0; border: 1px solid #000; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; box-shadow: 0 0 0 1px #bdbdbd; min-height: 0; }
+body.studio .colbox .cbx::-webkit-color-swatch-wrapper { padding: 0; }
+body.studio .colbox .cbx::-webkit-color-swatch { border: 0; }
+body.studio .colbox .cbx-fill { left: 1px; top: 1px; z-index: 2; }
+body.studio .colbox .cbx-stroke { left: 13px; top: 13px; z-index: 1; }
+body.studio .colbox .cbx-swap { position: absolute; right: -1px; top: -2px; width: 14px; height: 14px; padding: 0; border: 0; background: none; color: #cfcfcf; display: flex; align-items: center; justify-content: center; cursor: pointer; min-height: 0; }
+body.studio .colbox .cbx-swap:hover { color: #fff; }
+body.studio .colbox .cbx-def { position: absolute; left: -1px; bottom: -2px; width: 14px; height: 14px; padding: 0; border: 0; background: none; cursor: pointer; min-height: 0; }
+body.studio .colbox .cbx-def i { position: absolute; width: 7px; height: 7px; border: 1px solid #cfcfcf; }
+body.studio .colbox .cbx-def i:first-child { left: 4px; top: 4px; background: #000; z-index: 0; border-color: #cfcfcf; }
+body.studio .colbox .cbx-def i:last-child { left: 0; top: 0; background: #fff; border-color: #777; z-index: 1; }
