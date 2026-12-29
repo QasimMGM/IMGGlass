@@ -941,3 +941,11 @@ body.studio .secbody > :not(.gtabs):not(.ptabs):not(.secbar):not(.toolbox):not(.
 /* Buttons theme: retouch modes (heal / clone / fill) = small icon with the name under it, like the other tools */
 .modetabs .seg { display: flex; flex-wrap: nowrap; gap: 4px; }
 .modetabs .seg .segbtn { flex: 1 1 0; min-width: 0; flex-direction: column; height: 46px; gap: 2px; padding: 3px 2px; font-size: 11px; line-height: 1.1; }
+/* dimension tabs: small icon over the name (Buttons / Tabs themes); Studio stays text only */
+.ptabs.dimtabs .ptab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 46px; padding: 3px 2px; font-size: 11px; line-height: 1.1; }
+.ptabs.dimtabs .ptab span { white-space: nowrap; }
+#app.tabstyle .ptabs.dimtabs .ptab { height: 44px; }
+#app.tabstyle .ptabs.dimtabs .ptab.on { height: 47px; }
+body.studio .ptabs.dimtabs .ptab svg { display: none; }
+body.studio .ptabs.dimtabs .ptab, body.studio .ptabs.dimtabs .ptab.on { flex-direction: row; height: 26px; }
+body.studio .ptabs.dimtabs .ptab.on { height: 27px; }
