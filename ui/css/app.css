@@ -802,11 +802,11 @@ body.studio .paneltoggle { border-radius: 0; background: #2f2f2f; border: 1px so
 /* panel header + tab rows (text tabs, active = panel colour, no boxes) */
 body.studio .tphead { padding: 0 10px; height: 26px; display: flex; align-items: center; font-size: 12px; font-weight: 600; background: #333; border-bottom: 1px solid #1f1f1f; }
 body.studio .tpbody { padding: 0; }
-body.studio .secbar, body.studio .gtabs, body.studio .ptabs { display: flex; flex-wrap: nowrap; gap: 0; margin: 0; padding: 0; background: #2f2f2f; border-bottom: 1px solid #1f1f1f; overflow: visible; }
-body.studio .secbtn, body.studio .gtab, body.studio .ptab { flex: 0 0 auto; height: 26px; min-width: 0; padding: 0 12px; margin: 0 0 -1px; border: 0; position: relative; border-radius: 0; background: transparent; color: #9f9f9f; font-weight: 400; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; box-shadow: none; }
-body.studio .secbtn svg, body.studio .gtab svg, body.studio .ptab svg { display: none; }
-body.studio .secbtn:hover, body.studio .gtab:hover:not(.on), body.studio .ptab:hover:not(.on) { color: #e2e2e2; background: transparent; }
-body.studio .secbtn.on, body.studio .gtab.on, body.studio .ptab.on { background: var(--panel); color: #fff; font-weight: 600; height: 27px; }
+body.studio .secbar, body.studio .gtabs, body.studio .ptabs, body.studio .modetabs .seg, body.studio .modetabs.tabsmall { display: flex; flex-wrap: nowrap; gap: 0; margin: 0; padding: 0; background: #2f2f2f; border-bottom: 1px solid #1f1f1f; overflow: visible; }
+body.studio .secbtn, body.studio .gtab, body.studio .ptab, body.studio .modetabs .segbtn, body.studio .modetabs .tabbtn { flex: 1 1 0; height: 26px; min-width: 0; padding: 0 12px; margin: 0 0 -1px; border: 0; position: relative; border-radius: 0; background: transparent; color: #9f9f9f; font-weight: 400; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; box-shadow: none; }
+body.studio .secbtn svg, body.studio .gtab svg, body.studio .ptab svg, body.studio .modetabs .segbtn svg, body.studio .modetabs .tabbtn svg { display: none; }
+body.studio .secbtn:hover, body.studio .gtab:hover:not(.on), body.studio .ptab:hover:not(.on), body.studio .modetabs .segbtn:hover:not(.on), body.studio .modetabs .tabbtn:hover:not(.on) { color: #e2e2e2; background: transparent; }
+body.studio .secbtn.on, body.studio .gtab.on, body.studio .ptab.on, body.studio .modetabs .segbtn.on, body.studio .modetabs .tabbtn.on { background: var(--panel); color: #fff; font-weight: 600; height: 27px; }
 body.studio .subgrid.secbar { display: flex; }
 body.studio .secbody, body.studio .ptabpane, body.studio .toolbox { background: transparent; border: 0; padding: 4px 8px 6px; }
 body.studio .toolsel { margin: 0; }
@@ -821,7 +821,11 @@ body.studio .btn:hover:not(:disabled), body.studio .subbtn:hover, body.studio .s
 body.studio .btn.primary { background: #4a4a4a; border-color: #1f1f1f; color: #fff; }
 body.studio .btn.primary:hover:not(:disabled) { background: #575757; }
 body.studio .btn.on, body.studio .segbtn.on, body.studio .subbtn.on { background: #1f1f1f; border-color: transparent; color: #fff; box-shadow: none; }
-body.studio .secbtn.on, body.studio .gtab.on, body.studio .ptab.on { background: var(--panel); }
+body.studio .secbtn.on, body.studio .gtab.on, body.studio .ptab.on, body.studio .modetabs .segbtn.on, body.studio .modetabs .tabbtn.on { background: var(--panel); }
+body.studio .modetabs .ptitle { display: none; }
+body.studio .psec.modetabs { padding: 0; margin: 0; border: 0; }
+body.studio .modetabs .tabbtn .lshort { display: inline; }
+body.studio .modetabs .tabbtn .lshort ~ .lfull, body.studio .modetabs .tabbtn:has(.lshort) .lfull { display: none; }
 body.studio .bbtn { background: transparent; border-color: transparent; min-height: 24px; }
 body.studio .bbtn:hover { background: var(--hover); }
 body.studio .bbtn.on { background: #1f1f1f; color: #fff; box-shadow: none; }
@@ -878,3 +882,4 @@ body.studio .btn:focus, body.studio .subbtn:focus, body.studio .segbtn:focus, bo
 body.studio .btn:focus-visible, body.studio .subbtn:focus-visible, body.studio .segbtn:focus-visible { outline: 1px solid #2d8ceb; outline-offset: -1px; }
 /* buttons that share a row always have the same height */
 .btnrow > .btn { align-self: stretch; }
+body.studio .modetabs .tabbtn, body.studio .modetabs .segbtn { padding: 0 1px; font-size: 11px; white-space: nowrap; }
