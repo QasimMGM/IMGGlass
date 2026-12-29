@@ -147,12 +147,12 @@
     panel(body) {
       const d = doc();
       body.appendChild(ui().section(t('selection_tools'), h('div', { class: 'subgrid' }, SUBS.map(([id, icon, title]) => h('button', {
-        type: 'button', class: 'subbtn' + (sel.sub === id ? ' on' : ''), title: t(title),
+        type: 'button', class: 'subbtn named' + (sel.sub === id ? ' on' : ''), title: t(title),
         onclick: () => { sel.sub = id; T.renderPanel(); },
-      }, ui().icon(icon, 20))))));
+      }, ui().icon(icon, 20), h('span', { class: 'sublbl' }, t('subl_' + id)))))));
       body.appendChild(ui().section(t('sel_mode'), ui().seg({
         value: sel.op, onChange: (v) => { sel.op = v; },
-        items: [{ v: 'new', label: t('sel_new') }, { v: 'add', label: t('sel_add') }, { v: 'sub', label: t('sel_sub') }],
+        items: [{ v: 'new', icon: 'select', label: t('sel_new') }, { v: 'add', icon: 'mergeunion', label: t('sel_add') }, { v: 'sub', icon: 'mergesubtract', label: t('sel_sub') }],
       }).el, h('div', { class: 'hint' }, t('sel_mode_hint'))));
       const opts = h('div');
       if (sel.sub === 'wand') {
@@ -169,10 +169,10 @@
       if (opts.childNodes.length) body.appendChild(ui().section(t('options'), opts));
       const row = (...b) => h('div', { class: 'btnrow wrap' }, b);
       body.appendChild(ui().section(t('selection'),
-        h('div', { class: 'btnrow' }, ui().btn({ label: t('sel_all_s'), title: t('select_all'), onClick: () => { d.selectAll(); } }), ui().btn({ label: t('sel_none_s'), title: t('select_none'), onClick: () => d.clearMask() }), ui().btn({ label: t('sel_inv_s'), title: t('select_invert'), onClick: () => d.invertMask() }))));
+        h('div', { class: 'btnrow' }, ui().btn({ label: t('sel_all_s'), icon: 'select', title: t('select_all'), onClick: () => { d.selectAll(); } }), ui().btn({ label: t('sel_none_s'), icon: 'close', title: t('select_none'), onClick: () => d.clearMask() }), ui().btn({ label: t('sel_inv_s'), icon: 'mergeexclude', title: t('select_invert'), onClick: () => d.invertMask() }))));
       body.appendChild(ui().section(t('selection_actions'), h('div', { class: 'btnrow' },
         ui().btn({
-          label: t('fill_selection'), onClick: () => {
+          label: t('fill_selection'), icon: 'palette', onClick: () => {
             if (!d.mask) { PV.ui.toast(t('no_selection')); return; }
             d.flatten();
             const tmp = U.makeCanvas(d.w, d.h); const g = tmp.getContext('2d');
@@ -181,7 +181,7 @@
           },
         }),
         ui().btn({
-          label: t('delete_selection'), onClick: () => {
+          label: t('delete_selection'), icon: 'trash', onClick: () => {
             if (!d.mask) { PV.ui.toast(t('no_selection')); return; }
             d.flatten(); const g = d.base.getContext('2d'); g.save(); g.globalCompositeOperation = 'destination-out'; g.drawImage(d.mask, 0, 0); g.restore();
             d.commit('clear'); PV.viewer.requestRender();

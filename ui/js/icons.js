@@ -8,6 +8,8 @@
     mergefragment: '<path d="M3 5h11v6H3zM10 11h4v2h-4zM14 11h7v8H10v-4h4zM3 11h7v2H3z"/>',
     mergesubtract: '<path d="M3 5h11v6h-4v2H3z"/><path d="M14 11h7v8H10v-6" opacity=".4"/>',
     swap: '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+    solid: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" fill="currentColor"/>',
+    gradient: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M14 4v16" opacity=".6"/><path d="M19 4v16" opacity=".3"/>',
     arrowup: '<path d="M12 20V5M6 11l6-6 6 6"/>',
     arrowdown: '<path d="M12 4v15M6 13l6 6 6-6"/>',
     arrowleft: '<path d="M20 12H5M11 6l-6 6 6 6"/>',

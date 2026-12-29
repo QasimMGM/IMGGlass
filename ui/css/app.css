@@ -899,3 +899,39 @@ body.studio .colbox .cbx-def { position: absolute; left: -1px; bottom: -2px; wid
 body.studio .colbox .cbx-def i { position: absolute; width: 7px; height: 7px; border: 1px solid #cfcfcf; }
 body.studio .colbox .cbx-def i:first-child { left: 4px; top: 4px; background: #000; z-index: 0; border-color: #cfcfcf; }
 body.studio .colbox .cbx-def i:last-child { left: 0; top: 0; background: #fff; border-color: #777; z-index: 1; }
+
+/* dimension tabs: one row, equal widths (all themes) */
+.ptabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(auto, 1fr); }
+.ptabs .ptab { padding-inline: 3px; font-size: 11px; white-space: nowrap; }
+/* Studio colour box: smaller, one neutral frame, separator line under the last tool */
+.railsep { display: none; }
+body.studio .railsep { display: block; flex: none; height: 1px; background: #1f1f1f; margin: 6px 6px 0; box-shadow: 0 1px 0 #4a4a4a; }
+body.studio .colbox { width: 28px; height: 28px; margin: 8px auto 6px; }
+body.studio .colbox .cbx { width: 16px; height: 16px; border: 1px solid #a0a0a0; box-shadow: none; }
+body.studio .colbox .cbx-fill { left: 0; top: 0; }
+body.studio .colbox .cbx-stroke { left: 11px; top: 11px; }
+body.studio .colbox .cbx-swap { right: -3px; top: -3px; width: 12px; height: 12px; }
+body.studio .colbox .cbx-def { left: -3px; bottom: -3px; width: 12px; height: 12px; }
+body.studio .colbox .cbx-def i { width: 5px; height: 5px; }
+body.studio .colbox .cbx-def i:first-child { left: 3px; top: 3px; }
+/* Studio: execution buttons keep their icons, panel contents get a small margin from the panel edge */
+body.studio .btn.noic .icwrap { display: inline-flex; }
+body.studio .tpbody > .psec:not(.modetabs), body.studio .tpbody > .hint, body.studio .tpbody > .applyrow { padding-inline: 8px; }
+body.studio .tpbody .btn { padding-inline: 6px; gap: 4px; }
+
+/* ---- one pattern for option buttons in the Buttons / Tabs themes: small icon with the name under it ---- */
+.tabsmall.modetabs { display: flex; gap: 4px; margin: 4px 0 8px; }
+.tabsmall.modetabs .tabbtn { flex: 1 1 0; min-width: 0; height: 46px; padding: 3px 1px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; line-height: 1.1; }
+.tabsmall.modetabs .tabbtn svg { display: block; }
+.tabsmall.modetabs .tabbtn .lfull { display: none; }
+.tabsmall.modetabs .tabbtn .lshort { display: inline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.seg.iconcol .segbtn { flex: 1 1 0; flex-direction: column; height: 46px; gap: 2px; padding: 3px 2px; font-size: 11px; }
+.subbtn.named { height: 46px; flex-direction: column; gap: 2px; font-size: 11px; line-height: 1.1; padding: 3px 2px; }
+.subbtn.named .sublbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.subgrid:has(.subbtn.named) { grid-template-columns: repeat(4, 1fr); }
+#app.tabstyle #toolpanel .modetabs .tabbtn { font-size: 10.5px; }
+/* Studio keeps its own look: names beside the icon / no names under the selection tools */
+body.studio .seg.iconcol .segbtn { flex-direction: row; height: auto; padding-inline: 6px; }
+body.studio .subbtn.named .sublbl { display: none; }
+body.studio .subbtn.named { height: 28px; }
+body.studio .tabsmall.modetabs .tabbtn { height: 26px; display: inline-flex; }

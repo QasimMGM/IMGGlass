@@ -444,7 +444,7 @@
     const refine = h('div');
     refine.appendChild(ui().seg({
       value: ai.brush, onChange: (v) => { ai.brush = v; },
-      items: [{ v: 'none', label: t('off') }, { v: 'erase', icon: 'trash', label: t('erase') }, { v: 'restore', icon: 'brush', label: t('restore') }],
+      items: [{ v: 'none', icon: 'close', label: t('off') }, { v: 'erase', icon: 'trash', label: t('erase') }, { v: 'restore', icon: 'brush', label: t('restore') }],
     }).el);
     refine.appendChild(ui().slider({ label: t('brush_size'), min: 5, max: 200, value: ai.bsize, onInput: (v) => { ai.bsize = v; } }).el);
     refine.appendChild(h('div', { class: 'hint' }, t('refine_hint')));
@@ -795,8 +795,8 @@
       const d = doc();
       const TICON = { bg: 'image', ocr: 'text', doc: 'document', color: 'palette', fix: 'heal', cmp: 'compare' };
       body.appendChild(h('div', { class: 'tabsmall modetabs' }, TABS.map(([id, key]) => h('button', {
-        type: 'button', class: 'tabbtn' + (ai.tab === id ? ' on' : ''), onclick: () => { endPreview(); ai.tab = id; T.renderPanel(); PV.viewer.requestRender(); },
-      }, ui().icon(TICON[id], 18), h('span', { class: 'lfull' }, t(key)), id === 'ocr' ? h('span', { class: 'lshort' }, t('ai_ocr_s')) : null))));
+        type: 'button', title: t(key), class: 'tabbtn' + (ai.tab === id ? ' on' : ''), onclick: () => { endPreview(); ai.tab = id; T.renderPanel(); PV.viewer.requestRender(); },
+      }, ui().icon(TICON[id], 18), h('span', { class: 'lfull' }, t(key)), h('span', { class: 'lshort' }, t('ai_' + id + '_s'))))));
       const inner = h('div', { class: 'secbody' });
       body.appendChild(inner);
       if (ai.tab === 'bg') bgPanel(inner, d);

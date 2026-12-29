@@ -48,6 +48,7 @@
       class: 'railbtn railtitles', type: 'button', title: PV.t('rail_titles'),
       onclick: () => { PV.settings.set('labelsRail', !on); PV.app.applyLabels(); },
     }, PV.ui.icon(on === PV.i18n.isRtl() ? 'chevl' : 'chevr', 24)));
+    rail.appendChild(h('div', { class: 'railsep' }));
     rail.appendChild(T.colorBox());
   };
 
@@ -230,9 +231,9 @@
   T.fillVal = (v) => (v === 'color' ? ((PV.state.style && typeof PV.state.style.fill === 'string' && PV.state.style.fill) || '#ffffff') : v);
   T.restoreBtn = (cls) => PV.ui.btn({ label: PV.t('restore_changes'), icon: 'undo', cls: cls || '', onClick: () => T.restoreSession() });
   T.applyRow = (onApply, onReset) => h('div', { class: 'applyrow' },
-    PV.ui.btn({ label: PV.t('apply'), icon: 'check', cls: 'primary cmp noic', onClick: onApply }),
-    T.restoreBtn('cmp noic'),
-    onReset ? PV.ui.btn({ label: PV.t('reset'), icon: 'refresh', cls: 'cmp noic', onClick: onReset }) : null);
+    PV.ui.btn({ label: PV.t('apply'), icon: 'check', cls: 'primary cmp', onClick: onApply }),
+    T.restoreBtn('cmp'),
+    onReset ? PV.ui.btn({ label: PV.t('reset'), icon: 'refresh', cls: 'cmp', onClick: onReset }) : null);
 
   PV.tools = T;
 })();

@@ -1042,7 +1042,7 @@
       body.appendChild(ui().section(t('palette'), h('div', { class: 'swatches' }, PALETTE.map((c) => swatch(c, false)).concat(custom().map((c) => swatch(c, true)), [addBtn])), h('div', { class: 'hint' }, t('palette_hint') + ' ' + t('palette_add_hint'))));
       const gMode = ui().seg({
         value: s.gradient ? 'grad' : 'solid',
-        items: [{ v: 'solid', label: t('solid_color') }, { v: 'grad', label: t('gradient') }],
+        items: [{ v: 'solid', icon: 'solid', label: t('solid_color') }, { v: 'grad', icon: 'gradient', label: t('gradient') }], cls: 'iconcol',
         onChange: (v) => { s.gradient = v === 'grad'; OE.mutate((o) => { o.gradient = s.gradient; if (s.gradient) copyGrad(o); }); OE.commit('gradient'); gBox.style.display = s.gradient ? '' : 'none'; },
       });
       const copyGrad = (o) => { o.gstops = JSON.parse(JSON.stringify(gstops())); o.gType = s.gType || 'linear'; o.gAngle = s.gAngle; };
