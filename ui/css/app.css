@@ -750,3 +750,125 @@ label.flabel { cursor: pointer; }
 #winctl button:hover { background: var(--hover); }
 #winctl #wclose:hover { background: #e81123; color: #fff; }
 body.fs #titlebar { display: none; }
+
+/* ===================== interface style "studio": a faithful Photoshop-like dark UI (Settings > interface style). Everything is scoped under body.studio ===================== */
+body.studio {
+  --bg: #262626; --panel: #3c3c3c; --panel2: #4a4a4a; --panel3: #5a5a5a; --border: #1f1f1f;
+  --text: #d6d6d6; --muted: #9b9b9b; --accent: #2d8ceb; --accent2: #1f6fc2; --accent-text: #fff;
+  --hover: rgba(255, 255, 255, 0.08); --shadow: 0 3px 10px rgba(0, 0, 0, 0.55); --checker: #3a3a3a;
+  --c-row: 22px; --c-fs: 12px;
+  font-size: 12px; background: #262626; color: var(--text);
+}
+body.studio * { font-size: 12px; }
+body.studio svg { shape-rendering: auto; }
+/* scrollbars like Photoshop: thin dark track, square grey thumb */
+body.studio ::-webkit-scrollbar { width: 11px; height: 11px; background: #2b2b2b; }
+body.studio ::-webkit-scrollbar-track { background: #2b2b2b; }
+body.studio ::-webkit-scrollbar-thumb { background: #5b5b5b; border: 2px solid #2b2b2b; border-radius: 0; }
+body.studio ::-webkit-scrollbar-thumb:hover { background: #747474; }
+body.studio ::-webkit-scrollbar-corner { background: #2b2b2b; }
+/* frame: no gaps, no rounded cards, 1px separators */
+body.studio #app { gap: 0; padding: 0; background: #262626; }
+body.studio #center { gap: 0; }
+body.studio #titlebar { height: 30px; padding: 0 4px; background: #3c3c3c; border-bottom: 1px solid #1f1f1f; gap: 4px; }
+body.studio #titlebar #tabbar { height: 26px; padding: 0; gap: 2px; }
+body.studio #brand { padding: 0 8px; font-size: 12px; }
+body.studio #brand img { width: 16px; height: 16px; }
+body.studio #winctl button { height: 26px; width: 36px; border-radius: 0; }
+body.studio .topbtn, body.studio .miniact, body.studio .tabbtn-add { height: 24px; min-height: 0; border-radius: 2px; }
+body.studio .topbtn { padding: 0 8px; background: transparent; border: 1px solid transparent; }
+body.studio .topbtn:hover, body.studio .miniact:hover:not(:disabled) { background: var(--hover); }
+body.studio .miniact { width: 26px; }
+body.studio .topsep { height: 16px; background: #1f1f1f; margin: 0 3px; }
+body.studio #tabs { gap: 1px; }
+body.studio .tab { height: 26px; padding: 0 8px; border-radius: 0; background: #2f2f2f; border: 0; border-top: 2px solid transparent; color: #a8a8a8; }
+body.studio .tab.on { background: #262626; border-color: transparent; border-top-color: var(--accent); color: #fff; }
+body.studio #rail, body.studio #toolpanel, body.studio #menu, body.studio #bottombar, body.studio #thumbs, body.studio #stage {
+  border-radius: 0; border: 0; box-shadow: none; background: var(--panel); }
+body.studio #stage { background: #262626; }
+body.studio #app.mode-view #stage { background: var(--viewbg, #262626); }
+body.studio #rail { width: 40px; padding: 4px 0; border-inline-end: 1px solid #1f1f1f; background: #3c3c3c; gap: 0; overflow-y: auto; scrollbar-width: none; }
+body.studio #app.nolbl-rail #rail { width: 40px; }
+body.studio .railbtn { width: 32px; height: 30px; margin: 1px auto; padding: 0; border-radius: 2px; background: transparent; border: 0; color: #cfcfcf; flex-direction: row; justify-content: center; }
+body.studio .railbtn .rlabel { display: none; }
+body.studio .railbtn:hover { background: var(--hover); }
+body.studio .railbtn.on { background: #1f1f1f; color: #fff; box-shadow: inset 0 0 0 1px #2c2c2c; }
+body.studio #toolpanel { width: 268px; border-inline-end: 1px solid #1f1f1f; }
+body.studio #menu { border-inline-start: 1px solid #1f1f1f; }
+body.studio #bottombar { height: 30px; border-top: 1px solid #1f1f1f; gap: 2px; padding: 0 6px; }
+body.studio #thumbs { border-top: 1px solid #1f1f1f; }
+body.studio .panelgrip { background: transparent; }
+body.studio .paneltoggle { border-radius: 0; background: #2f2f2f; border: 1px solid #1f1f1f; }
+/* panel header + tab rows (text tabs, active = panel colour, no boxes) */
+body.studio .tphead { padding: 0 10px; height: 26px; display: flex; align-items: center; font-size: 12px; font-weight: 600; background: #333; border-bottom: 1px solid #1f1f1f; }
+body.studio .tpbody { padding: 0; }
+body.studio .secbar, body.studio .gtabs, body.studio .ptabs { display: flex; flex-wrap: nowrap; gap: 0; margin: 0; padding: 0; background: #2f2f2f; border-bottom: 1px solid #1f1f1f; overflow: hidden; }
+body.studio .secbtn, body.studio .gtab, body.studio .ptab { flex: 0 0 auto; height: 26px; min-width: 0; padding: 0 12px; margin: 0; border: 0; border-top: 2px solid transparent; border-radius: 0; background: transparent; color: #9f9f9f; font-weight: 400; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; box-shadow: none; }
+body.studio .secbtn svg, body.studio .gtab svg, body.studio .ptab svg { display: none; }
+body.studio .secbtn:hover, body.studio .gtab:hover:not(.on), body.studio .ptab:hover:not(.on) { color: #e2e2e2; background: transparent; }
+body.studio .secbtn.on, body.studio .gtab.on, body.studio .ptab.on { background: var(--panel); color: #fff; border-top-color: var(--accent); font-weight: 600; }
+body.studio .subgrid.secbar { display: flex; }
+body.studio .secbody, body.studio .ptabpane, body.studio .toolbox { background: transparent; border: 0; padding: 4px 8px 6px; }
+body.studio .toolsel { margin: 0; }
+body.studio .psec { padding: 5px 0 6px; border-bottom: 1px solid #2c2c2c; }
+body.studio .foldhead { padding: 2px 2px; border-radius: 0; font-weight: 600; }
+body.studio .foldhead:hover { background: transparent; color: #fff; }
+/* buttons */
+body.studio .btn, body.studio .subbtn, body.studio .segbtn, body.studio .tabbtn, body.studio .fxbtn, body.studio .bbtn {
+  border-radius: 2px; background: #4a4a4a; border: 1px solid #1f1f1f; color: #dcdcdc; box-shadow: none; min-height: 22px; }
+body.studio .btn { padding: 2px 10px; }
+body.studio .btn:hover:not(:disabled), body.studio .subbtn:hover, body.studio .segbtn:hover, body.studio .tabbtn:hover, body.studio .fxbtn:hover { background: #575757; }
+body.studio .btn.primary { background: #4a4a4a; border-color: #1f1f1f; color: #fff; }
+body.studio .btn.primary:hover:not(:disabled) { background: #575757; }
+body.studio .btn.on, body.studio .segbtn.on, body.studio .subbtn.on { background: #1f1f1f; border-color: #1f1f1f; color: #fff; box-shadow: inset 0 0 0 1px #2d8ceb; }
+body.studio .bbtn { background: transparent; border-color: transparent; min-height: 24px; }
+body.studio .bbtn:hover { background: var(--hover); }
+body.studio .bbtn.on { background: #1f1f1f; color: #fff; box-shadow: none; }
+/* inputs: dark inset fields */
+body.studio input[type="text"], body.studio input[type="number"], body.studio input:not([type]), body.studio input[type="search"], body.studio input[type="password"], body.studio select, body.studio textarea, body.studio .textarea, body.studio .numbox {
+  background: #282828; border: 1px solid #1a1a1a; border-radius: 2px; color: #e4e4e4; min-height: 20px; box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.35); }
+body.studio input:focus, body.studio select:focus, body.studio textarea:focus { outline: 0; border-color: #2d8ceb; }
+body.studio .numbox { width: 50px; padding: 1px 4px; }
+body.studio select { padding: 1px 4px; }
+/* checkbox: dark square + white tick, no blue fill */
+body.studio input[type="checkbox"], body.studio input[type="radio"] { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 13px; height: 13px; margin: 0 2px; background: #2b2b2b; border: 1px solid #6e6e6e; border-radius: 1px; accent-color: unset; }
+body.studio input[type="radio"] { border-radius: 50%; }
+body.studio input[type="checkbox"]:checked::after { content: ""; position: absolute; left: 3px; top: 0; width: 3px; height: 7px; border: solid #f0f0f0; border-width: 0 2px 2px 0; transform: rotate(40deg); }
+body.studio input[type="radio"]:checked::after { content: ""; position: absolute; inset: 3px; background: #f0f0f0; border-radius: 50%; }
+body.studio input[type="checkbox"]:focus-visible, body.studio input[type="radio"]:focus-visible { outline: 1px solid #2d8ceb; }
+/* slider: thin line + small triangle thumb */
+body.studio input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; height: 16px; margin: 0; accent-color: unset; }
+body.studio input[type="range"]::-webkit-slider-runnable-track { height: 1px; background: #8c8c8c; border: 0; border-radius: 0; }
+body.studio input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 0; height: 0; margin-top: 1px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid #ececec; border-top: 0; background: transparent; border-radius: 0; box-shadow: none; }
+body.studio input[type="range"]:focus { outline: 0; }
+body.studio input[type="range"]:focus::-webkit-slider-thumb { border-bottom-color: #fff; }
+/* colour boxes: small squares */
+body.studio .swatch, body.studio input[type="color"], body.studio .colorwrap .swatch { border-radius: 0; border: 1px solid #1a1a1a; box-shadow: 0 0 0 1px #5a5a5a; }
+body.studio input[type="color"] { width: 30px; height: 18px; padding: 0; background: transparent; }
+body.studio .swatch { height: 18px; }
+body.studio .crow, body.studio .colorrow { min-height: 22px; }
+body.studio .hint { color: #8d8d8d; }
+/* menus, dialogs, tooltips */
+body.studio .modal { background: #3c3c3c; border: 1px solid #1a1a1a; border-radius: 3px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6); padding: 12px; }
+body.studio .ctxmenu, body.studio .ctx { background: #3c3c3c; border: 1px solid #1a1a1a; border-radius: 2px; box-shadow: var(--shadow); padding: 2px; }
+body.studio .ctxitem { border-radius: 0; padding: 3px 10px; }
+body.studio .ctxitem:hover { background: #2d8ceb; color: #fff; }
+body.studio .toast { border-radius: 2px; background: #4a4a4a; border: 1px solid #1a1a1a; padding: 6px 12px; }
+body.studio #pvtip { border-radius: 2px; background: #1f1f1f; border: 1px solid #5a5a5a; color: #ddd; }
+/* browse / import menu */
+body.studio .mhead { border-radius: 0; padding: 4px 8px; margin-top: 0; font-weight: 600; font-size: 12px; }
+body.studio .mhead.active { background: #1f1f1f; color: #fff; box-shadow: inset 2px 0 0 #2d8ceb; }
+body.studio .mhead.childactive { background: #333; color: #fff; }
+body.studio .mitem { border-radius: 0; padding: 3px 12px; }
+body.studio .mitem.active { background: #1f1f1f; color: #fff; }
+body.studio .item { border-radius: 0; }
+body.studio .item .thumbimg { border-radius: 0; }
+body.studio .item.sel { background: rgba(45, 140, 235, 0.25); border-color: #2d8ceb; }
+body.studio .statusbar { padding: 2px 10px; border-top: 1px solid #1f1f1f; background: #333; }
+body.studio .zoomsel, body.studio #zoomsel { border-radius: 2px; }
+body.studio .numbox { width: 46px; }
+body.studio .btn.mini, body.studio .btn.icononly.mini { width: 24px; min-width: 24px; height: 22px; }
+/* Photoshop has square corners everywhere */
+body.studio :is(div, button, img, span, input, select, textarea, label, a, canvas, li, section) { border-radius: 2px !important; }
+body.studio input[type="radio"], body.studio input[type="radio"]::after { border-radius: 50% !important; }
+body.studio #tabbar, body.studio #titlebar, body.studio #winctl button, body.studio .tab, body.studio .secbtn, body.studio .gtab, body.studio .ptab { border-radius: 0 !important; }

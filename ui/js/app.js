@@ -277,7 +277,8 @@
   // background colour behind the picture in the view area (to make white or black picture backgrounds stand out)
   A.applyViewBg = () => {
     const v = PV.settings.data.viewBg;
-    const col = { white: '#ffffff', black: '#000000', gray: '#7b7e84' }[v] || '#7b7e84';
+    const grey = S.data.uiStyle === 'studio' ? '#2b2b2b' : '#7b7e84';   // the Photoshop-like style uses its own dark workspace grey
+    const col = { white: '#ffffff', black: '#000000', gray: grey }[v] || grey;
     if (col) document.documentElement.style.setProperty('--viewbg', col); else document.documentElement.style.removeProperty('--viewbg');
   };
 
@@ -642,7 +643,12 @@
   // ======================= language / theme / labels =======================
   A.applyTheme = () => { document.documentElement.dataset.theme = S.data.theme; };
   // interface style: 'tabs' (folder tabs joined to the panel) or 'flat' (plain buttons); switches live
-  A.applyUiStyle = () => { const a = document.getElementById('app'); if (a) a.classList.toggle('tabstyle', S.data.uiStyle !== 'flat'); };
+  A.applyUiStyle = () => {
+    const a = document.getElementById('app'), u = S.data.uiStyle;
+    if (a) a.classList.toggle('tabstyle', u !== 'flat' && u !== 'studio');
+    document.body.classList.toggle('studio', u === 'studio');
+    if (A.applyViewBg) A.applyViewBg();
+  };
   A.applyLabels = () => {
     const c = $('app').classList;
     c.toggle('nolbl-menu', !S.data.labelsMenu); c.toggle('nolbl-rail', !S.data.labelsRail);
