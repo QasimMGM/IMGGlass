@@ -949,3 +949,5 @@ body.studio .secbody > :not(.gtabs):not(.ptabs):not(.secbar):not(.toolbox):not(.
 body.studio .ptabs.dimtabs .ptab svg { display: none; }
 body.studio .ptabs.dimtabs .ptab, body.studio .ptabs.dimtabs .ptab.on { flex-direction: row; height: 26px; }
 body.studio .ptabs.dimtabs .ptab.on { height: 27px; }
+/* Tabs theme: the open tool joins the panel with no seam, whatever the screen scaling (the old overlap could leave a hairline at 125% / 150%) */
+#app.tabstyle .railbtn.on::after { content: ''; position: absolute; inset-block: 1px; inset-inline-start: -5px; width: 7px; background: var(--panel); pointer-events: none; }
