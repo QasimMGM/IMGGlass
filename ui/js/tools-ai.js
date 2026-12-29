@@ -383,7 +383,7 @@
       rs.faceC ? h('div', { class: 'btnrow' }, ui().btn({ label: t('rs_face_clear'), icon: 'trash', onClick: () => { rsSetFace(d, null); PV.viewer.requestRender(); T.renderPanel(); } })) : null,
       h('div', { class: 'applyrow' },
         ui().btn({ label: t('rs_continue'), icon: 'ai', cls: 'primary', onClick: () => rsRun(d) }),
-        ui().btn({ label: t('cancel'), onClick: () => rsCancel(d) }))));
+        ui().btn({ label: t('cancel'), icon: 'close', onClick: () => rsCancel(d) }))));
   }
   function rsResultPanel(body, d) {
     const rs = ai.rs, names = { cracks: 'rs_st_cracks', clean: 'rs_st_clean', tone: 'rs_st_tone', light: 'rs_st_light', face: 'rs_st_face', color: 'rs_st_color' };
@@ -399,7 +399,7 @@
       h('div', { class: 'hint' }, t('rs_rep_limits')),
       h('div', { class: 'applyrow' },
         ui().btn({ label: t('rs_apply'), icon: 'check', cls: 'primary', onClick: () => rsApply(d) }),
-        ui().btn({ label: t('cancel'), onClick: () => rsCancel(d) }))));
+        ui().btn({ label: t('cancel'), icon: 'close', onClick: () => rsCancel(d) }))));
   }
 
   async function classicFix(d, kind) {

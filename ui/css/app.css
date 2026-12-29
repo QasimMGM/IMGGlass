@@ -935,3 +935,6 @@ body.studio .seg.iconcol .segbtn { flex-direction: row; height: auto; padding-in
 body.studio .subbtn.named .sublbl { display: none; }
 body.studio .subbtn.named { height: 28px; }
 body.studio .tabsmall.modetabs .tabbtn { height: 26px; display: inline-flex; }
+/* Studio: the same 8px margin in every tool (content inside a section body too) */
+body.studio .secbody { display: block; padding: 0; }
+body.studio .secbody > :not(.gtabs):not(.ptabs):not(.secbar):not(.toolbox):not(.ptabpane):not(.modetabs):not(.subgrid) { padding-inline: 8px; }

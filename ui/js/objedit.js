@@ -1339,7 +1339,7 @@
         box.appendChild(pick('pattern_pathobj', others.filter((q) => O.pathOf(q)), P.pid, (v) => { P.pid = v; P.ov = {}; if (v) moveToStart(); d.commit('pattern'); redraw(); build(); }));
         box.appendChild(sl('pattern_n', 'n', 2, 300));
         box.appendChild(ck('pattern_orient', 'orient'));
-        box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern_tostart'), onClick: () => { moveToStart(); d.commit('pattern'); live(); } })));
+        box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern_tostart'), icon: 'up', onClick: () => { moveToStart(); d.commit('pattern'); live(); } })));
         box.appendChild(h('div', { class: 'hint' }, t('pattern_path_hint')));
       }
       // mirror every second copy
@@ -1350,7 +1350,7 @@
         onChange: (v) => { P.reg = v; d.commit('pattern'); redraw(); build(); } }).el);
       if (P.reg === 'shape') box.appendChild(pick('pattern_shapeobj', others, P.rid, (v) => { P.rid = v; d.commit('pattern'); redraw(); build(); }));
       if (P.reg === 'sel') {
-        box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern_usesel'), onClick: () => {
+        box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern_usesel'), icon: 'check', onClick: () => {
           if (!d.mask) { PV.ui.toast(t('pattern_nosel')); return; }
           const id = U.uid(); O.maskStore.set(id, U.copyCanvas(d.mask)); P.rm = id; d.commit('pattern'); redraw(); build();
         } })));
@@ -1363,7 +1363,7 @@
       box.appendChild(h('div', { class: 'btnrow' },
         ui().btn({ label: t('pattern_reseed'), icon: 'shuffle', title: t('pattern_reseed_tip'), onClick: () => { P.seed = 1 + Math.floor(Math.random() * 99999); d.commit('pattern'); live(); } })));
       const hiddenAny = Object.values(P.ov).some((v) => v && v.hide);
-      if (hiddenAny) box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern_showall'), onClick: () => { Object.values(P.ov).forEach((v) => { if (v) delete v.hide; }); d.commit('pattern copy'); live(); build(); } })));
+      if (hiddenAny) box.appendChild(h('div', { class: 'btnrow' }, ui().btn({ label: t('pattern_showall'), icon: 'layers', onClick: () => { Object.values(P.ov).forEach((v) => { if (v) delete v.hide; }); d.commit('pattern copy'); live(); build(); } })));
       box.appendChild(info);
       box.appendChild(h('div', { class: 'btnrow' },
         ui().btn({ label: t('pattern_remove'), icon: 'close', onClick: () => { o.pat = null; OE.patCur = null; d.commit('pattern off'); redraw(); build(); } }),
