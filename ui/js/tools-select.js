@@ -8,11 +8,12 @@
   const doc = () => PV.state.cur;
 
   // ======================= Selection =======================
-  const sel = { sub: 'rect', op: 'new', tol: 25, contiguous: true, brush: 40, quickTol: 30, drag: null, cache: null };
-  const SUBS = [
-    ['rect', 'select', 'sel_rect'], ['ellipse', 'circlesel', 'sel_ellipse'], ['lasso', 'lasso', 'sel_lasso'], ['brush', 'selbrush', 'sel_brush'],
-    ['wand', 'wand', 'sel_wand'], ['quick', 'ai', 'sel_quick'], ['smart', 'ai', 'sel_smart'],
-  ];
+  const sel = { main: 'shape', shape: 'rect', edge: false, sub: 'rect', op: 'new', tol: 25, contiguous: true, brush: 40, quickTol: 30, drag: null, cache: null };
+  // tool bar: Shape (rectangle / oval / lasso), Brush (optionally following colour edges), Colour range, Smart
+  const MAIN = [['shape', 'select', 'subl_shape'], ['brush', 'selbrush', 'subl_brush'], ['wand', 'wand', 'subl_wand'], ['smart', 'ai', 'subl_smart']];
+  const SHAPES = [['rect', 'select', 'subl_rect'], ['ellipse', 'circlesel', 'subl_ellipse'], ['lasso', 'lasso', 'subl_lasso']];
+  // the engine still works on one effective sub-tool
+  const syncSub = () => { sel.sub = sel.main === 'shape' ? sel.shape : (sel.main === 'brush' ? (sel.edge ? 'quick' : 'brush') : sel.main); };
 
   const opOf = (e) => (e && e.altKey ? 'sub' : e && e.shiftKey ? 'add' : sel.op);
 
@@ -146,15 +147,17 @@
     activate() { sel.drag = null; if (!sam.keep) samReset(); },
     panel(body) {
       const d = doc();
-      body.appendChild(ui().section(t('selection_tools'), h('div', { class: 'subgrid' }, SUBS.map(([id, icon, title]) => h('button', {
-        type: 'button', class: 'subbtn named' + (sel.sub === id ? ' on' : ''), title: t(title),
-        onclick: () => { sel.sub = id; T.renderPanel(); },
-      }, ui().icon(icon, 20), h('span', { class: 'sublbl' }, t('subl_' + id)))))));
+      body.appendChild(ui().section(t('selection_tools'), h('div', { class: 'subgrid' }, MAIN.map(([id, icon, title]) => h('button', {
+        type: 'button', class: 'subbtn named' + (sel.main === id ? ' on' : ''), title: t(title),
+        onclick: () => { sel.main = id; syncSub(); T.renderPanel(); },
+      }, ui().icon(icon, 20), h('span', { class: 'sublbl' }, t(title)))))));
       body.appendChild(ui().section(t('sel_mode'), ui().seg({
         value: sel.op, onChange: (v) => { sel.op = v; },
         items: [{ v: 'new', icon: 'select', label: t('sel_new') }, { v: 'add', icon: 'mergeunion', label: t('sel_add') }, { v: 'sub', icon: 'mergesubtract', label: t('sel_sub') }],
       }).el, h('div', { class: 'hint' }, t('sel_mode_hint'))));
       const opts = h('div');
+      if (sel.main === 'shape') opts.appendChild(ui().seg({ value: sel.shape, onChange: (v) => { sel.shape = v; syncSub(); T.renderPanel(); }, items: SHAPES.map(([v, icon, title]) => ({ v, icon, label: t(title) })) }).el);
+      if (sel.main === 'brush') opts.appendChild(ui().check({ label: t('sel_edge_follow'), value: sel.edge, onChange: (v) => { sel.edge = v; syncSub(); T.renderPanel(); } }).el);
       if (sel.sub === 'wand') {
         opts.appendChild(ui().slider({ label: t('tolerance'), min: 0, max: 100, value: sel.tol, onInput: (v) => { sel.tol = v; } }).el);
         opts.appendChild(ui().check({ label: t('contiguous'), value: sel.contiguous, onChange: (v) => { sel.contiguous = v; } }).el);

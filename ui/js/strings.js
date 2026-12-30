@@ -531,7 +531,7 @@ PV.i18n.add({
   "help_obj_t": ["التعامل مع العناصر", "Working with objects"],
   "help_obj_b": ["الأشكال والنصوص والصور المدرجة عناصر يمكن تحريكها وتدويرها وإمالتها وتغيير محورها، وترتيبها ومحاذاتها وتوزيعها وإضافة ظل وشفافية لها.", "Shapes, text and inserted pictures are objects you can move, rotate, skew, change the pivot of, arrange, align, distribute, and give a shadow or opacity."],
   "help_select_t": ["التحديد", "Selection"],
-  "help_select_b": ["حدد منطقة بمستطيل أو بيضاوي أو فرشاة أو لاسو أو نطاق لون أو تحديد سريع أو تلقائي للموضوع. يبقى التحديد فعالاً للأدوات الأخرى.", "Select with rectangle, ellipse, brush, lasso, colour range, quick select or automatic subject. The selection stays active for other tools."],
+  "help_select_b": ["حدد منطقة بمستطيل أو بيضاوي أو حبل (من أداة الشكل)، أو بالفرشاة (ويمكنها تتبّع حواف الألوان)، أو بنطاق لون، أو بالتحديد الذكي للموضوع. يبقى التحديد فعالاً للأدوات الأخرى.", "Select with a rectangle, oval or lasso (Shape tool), the brush (it can follow colour edges), colour range, or smart select for a subject. The selection stays active for other tools."],
   "help_ai_t": ["أدوات الذكاء", "AI tools"],
   "help_ai_b": ["إزالة الخلفية واستبدالها، استخراج النص (OCR)، تصحيح المستندات الممسوحة، ومقارنة الصور. تعمل كلها دون إنترنت.", "Remove or replace the background, extract text (OCR), fix scanned documents and compare images. All work offline."],
   "help_export_t": ["التصدير والدمج", "Export & merge"],
@@ -1155,6 +1155,7 @@ PV.i18n.add({
   "subl_lasso": ["حبل", "Lasso"],
   "subl_brush": ["فرشاة", "Brush"],
   "subl_wand": ["لون", "Colour"],
-  "subl_quick": ["سريع", "Quick"],
   "subl_smart": ["ذكي", "Smart"],
+  "subl_shape": ["شكل", "Shape"],
+  "sel_edge_follow": ["تتبّع حواف الألوان", "Follow colour edges"],
 });
