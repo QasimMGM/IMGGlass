@@ -147,11 +147,14 @@
     activate() { sel.drag = null; if (!sam.keep) samReset(); },
     panel(body) {
       const d = doc();
-      body.appendChild(ui().section(t('selection_tools'), h('div', { class: 'subgrid' }, MAIN.map(([id, icon, title]) => h('button', {
-        type: 'button', class: 'subbtn named' + (sel.main === id ? ' on' : ''), title: t(title),
-        onclick: () => { sel.main = id; syncSub(); T.renderPanel(); },
-      }, ui().icon(icon, 20), h('span', { class: 'sublbl' }, t(title)))))));
-      body.appendChild(ui().section(t('sel_mode'), ui().seg({
+      body.appendChild(h('div', { class: 'psec modetabs' }, h('div', { class: 'ptitle' }, t('selection_tools')), ui().seg({
+        value: sel.main, onChange: (v) => { sel.main = v; syncSub(); T.renderPanel(); }, cls: 'tabrow',
+        items: MAIN.map(([v, icon, title]) => ({ v, icon, label: t(title) })),
+      }).el));
+      // everything of the chosen tool lives in one box the tool tab opens into
+      const inner = h('div', { class: 'secbody' });
+      body.appendChild(inner);
+      inner.appendChild(ui().section(t('sel_mode'), ui().seg({
         value: sel.op, onChange: (v) => { sel.op = v; },
         items: [{ v: 'new', icon: 'select', label: t('sel_new') }, { v: 'add', icon: 'mergeunion', label: t('sel_add') }, { v: 'sub', icon: 'mergesubtract', label: t('sel_sub') }],
       }).el, h('div', { class: 'hint' }, t('sel_mode_hint'))));
@@ -169,11 +172,11 @@
         opts.appendChild(h('div', { class: 'applyrow' }, ui().btn({ label: t('select_subject_auto'), icon: 'ai', onClick: () => runSubject(sel.op) })));
         if (samValid(d) && sam.levels && !sam.refine) opts.appendChild(ui().seg({ value: sam.level, onChange: (v) => samLevel(d, v), items: [{ v: 0, label: t('sam_lv_small') }, { v: 1, label: t('sam_lv_mid') }, { v: 2, label: t('sam_lv_large') }] }).el);
       }
-      if (opts.childNodes.length) body.appendChild(ui().section(t('options'), opts));
+      if (opts.childNodes.length) inner.appendChild(ui().section(t('options'), opts));
       const row = (...b) => h('div', { class: 'btnrow wrap' }, b);
-      body.appendChild(ui().section(t('selection'),
+      inner.appendChild(ui().section(t('selection'),
         h('div', { class: 'btnrow' }, ui().btn({ label: t('sel_all_s'), icon: 'select', title: t('select_all'), onClick: () => { d.selectAll(); } }), ui().btn({ label: t('sel_none_s'), icon: 'close', title: t('select_none'), onClick: () => d.clearMask() }), ui().btn({ label: t('sel_inv_s'), icon: 'mergeexclude', title: t('select_invert'), onClick: () => d.invertMask() }))));
-      body.appendChild(ui().section(t('selection_actions'), h('div', { class: 'btnrow' },
+      inner.appendChild(ui().section(t('selection_actions'), h('div', { class: 'btnrow' },
         ui().btn({
           label: t('fill_selection'), icon: 'palette', onClick: () => {
             if (!d.mask) { PV.ui.toast(t('no_selection')); return; }
@@ -204,7 +207,7 @@
         ui().btn({
           label: t('crop_to_selection'), cls: 'ell', onClick: () => { const r = PV.edit.maskBounds(d); if (!r) { PV.ui.toast(t('no_selection')); return; } PV.edit.crop(d, r, 'transparent'); PV.viewer.fitToWindow(d); },
         }))));
-      body.appendChild(h('div', { class: 'hint' }, t('selection_keep_hint')));
+      inner.appendChild(h('div', { class: 'hint' }, t('selection_keep_hint')));
     },
     pointerDown(pt, e) {
       const d = doc();
